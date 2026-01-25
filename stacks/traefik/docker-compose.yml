@@ -27,13 +27,28 @@ services:
       - --certificatesresolvers.myresolver.acme.email=acme@example.com
       - --certificatesresolvers.myresolver.acme.storage=/letsencrypt/acme.json
     labels:
-      - traefik.enable=true
-      - traefik.http.routers.traefik-dash.rule=Host(`traefik.example.com`) &&
-        (PathPrefix(`/api`) || PathPrefix(`/dashboard`))
-      - traefik.http.routers.traefik-dash.service=api@internal
-      - traefik.http.routers.traefik-dash.entrypoints=websecure
-      - traefik.http.routers.traefik-dash.tls.certresolver=myresolver
-      - traefik.http.routers.traefik-dash.middlewares=authentik-auth@docker
+      - "traefik.enable=true"
+      
+      # 1. Dashboard Router (Protégé)
+      # On ajoute explicitement PathPrefix pour éviter que Traefik ne se perde
+      - "traefik.http.routers.traefik-dash.rule=Host(`traefik.example.com`) && (PathPrefix(`/api`) || PathPrefix(`/dashboard`))"
+      - "traefik.http.routers.traefik-dash.service=api@internal"
+      - "traefik.http.routers.traefik-dash.entrypoints=websecure"
+      - "traefik.http.routers.traefik-dash.tls.certresolver=myresolver"
+      - "traefik.http.routers.traefik-dash.middlewares=authentik-auth@docker"
+
+      # 2. Router pour le Callback d'Authentik (CRUCIAL pour éviter le 404)
+      # Ce routeur doit être séparé et NE PAS avoir le middleware authentik-auth
+      - "traefik.http.routers.traefik-outpost.rule=Host(`traefik.example.com`) && PathPrefix(`/outpost.goauthentik.io/`)"
+      - "traefik.http.routers.traefik-outpost.service=api@internal"
+      - "traefik.http.routers.traefik-outpost.entrypoints=websecure"
+      - "traefik.http.routers.traefik-outpost.tls.certresolver=myresolver"
+
+      # 3. Middleware Authentik (Déjà validé par Dockge)
+      - "traefik.http.middlewares.authentik-auth.forwardauth.address=http://authentik-server:9000/outpost.goauthentik.io/auth/traefik"
+      - "traefik.http.middlewares.authentik-auth.forwardauth.trustForwardHeader=true"
+      - "traefik.http.middlewares.authentik-auth.forwardauth.authResponseHeaders=X-authentik-username,X-authentik-groups,X-authentik-email,X-authentik-name,X-authentik-uid,Authorization"
+
 networks:
   proxy-network:
     external: true
