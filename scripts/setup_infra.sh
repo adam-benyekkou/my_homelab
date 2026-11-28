@@ -30,13 +30,25 @@ chown -R root:root $BASE_DIR
 chmod -R 755 $BASE_DIR
 
 # 3. Create a Global .env Template
+# Variable names MUST match the ones referenced in stacks/*/docker-compose.yml:
+#   ${DOMAIN_NAME}, ${BLOG_DOMAIN}, ${MONITORING_DOMAIN}, ${N8N_DOMAIN}, ${CODE_DOMAIN},
+#   ${ACME_EMAIL}. See .env.example for the full per-stack template.
 if [ ! -f "$BASE_DIR/.env" ]; then
     cat <<EOF > "$BASE_DIR/.env"
 # GLOBAL INFRASTRUCTURE VARIABLES
-DOMAIN=<your-domain>
-EMAIL=your-email@example.com
 TZ=Europe/Paris
 INFRA_PATH=$BASE_DIR
+
+# Domains — one label per routed service
+DOMAIN_NAME=<your-domain>
+BLOG_DOMAIN=<your-domain>
+MONITORING_DOMAIN=grafana.<your-domain>
+N8N_DOMAIN=n8n.<your-domain>
+CODE_DOMAIN=code.<your-domain>
+
+# TLS / ACME registration
+ACME_EMAIL=<acme-email>
+EMAIL=<acme-email>
 EOF
     echo "📝 Created global .env file at $BASE_DIR/.env"
 fi
