@@ -1,130 +1,372 @@
-# CavyDev Homelab - Infrastructure as Code
+# Homelab — Infrastructure as Code
 
-This repository manages the infrastructure and service configurations for my personal homelab, hosted on a Hetzner VPS. This project serves as the technical foundation for my transition into DevOps / SRE.
+A single-node, self-hosted platform running ~30 containers on one Hetzner Cloud VPS.
+Everything here is reproducible from Git: declarative stacks, Ansible roles, Terraform for the
+host, CI linting, and an encrypted off-site backup pipeline.
 
-[**Check Status**](https://snapshots.raintank.io/dashboard/snapshot/nflSU4RwkKH3jz1oVpHgTlDnlIdEUEry?orgId=0&from=2026-02-18T08:54:50.653Z&to=2026-02-18T14:54:50.653Z&timezone=browser&var-host=$__all&var-container=$__all)
+The goal is not "a VPS with Docker on it" but a small production-shaped platform: one ingress
+point, central SSO, no service published directly to the internet, bounded logs, bounded disk,
+and restorable backups. It is also my lab for practising DevOps/SRE work — every change lands
+through the same pipeline a team would use.
 
-## Architecture
-
-```mermaid
-graph TD
-    subgraph "Personal Workspace"
-        Personal[Personal Machine]
-        OpenCode[OpenCode MCP]
-        Personal <--> OpenCode
-    end
-
-    User([User]) -->|HTTPS/443| CF[Cloudflare DNS]
-    CF -->|Traffic| VPS[Hetzner VPS]
-    Personal -->|SSH| VPS
-    
-    User <-->|2FA Challenge| Authy[Authy MFA]
-    
-    subgraph "Hetzner VPS (Debian 12)"
-        ReverseProxy[Traefik Proxy]
-        
-        subgraph "Security & Identity"
-            Authentik[Authentik SSO]
-            Vault[HashiCorp Vault]
-            Whisp[Whisp Secret-Sharing]
-        end
-        
-        subgraph "Observability Stack"
-            Prometheus[Prometheus]
-            Grafana[Grafana]
-            Loki[Loki]
-            Promtail[Promtail Agent]
-            NodeExp[Node Exporter]
-        end
-        
-        subgraph "Apps & Services"
-            Homarr[Homarr Dashboard]
-            Gitea[Gitea]
-            CodeServer[Code-Server]
-            Docker[Docker Swarm/Compose]
-        end
-
-        subgraph "Automation & Backup"
-            Ansible[Ansible Config]
-            Sible[Sible UI]
-            Restic[Restic Backup]
-            Watchtower[Watchtower]
-            Cron[Cron Jobs]
-        end
-
-    end
-    
-    subgraph "External Integration"
-        GitHub[GitHub Actions] -->|CI/CD| VPS
-        VPS -->|Encrypted Backup| B2[Backblaze B2]
-    end
-
-
-    User -->|SSO Login| Authentik
-    ReverseProxy -->|Route| Authentik
-    ReverseProxy -->|Route| Homarr
-    ReverseProxy -->|Route| Grafana
-    Promtail -->|Logs| Loki
-    NodeExp -->|Metrics| Prometheus
-```
-
-## Infrastructure Components
-
-### 🏗️ Infrastructure as Code (IaC)
-
-- **Terraform**: Provisions the Hetzner VPS and SSH keys.
-- **Ansible**: Configuration Management.
-  - **Roles implemented**:
-    - `security-hardening`: SSH lockdown, UFW, Fail2ban.
-    - `users`: Automated user creation and sudo management.
-    - `auto-updates`: Unattended security upgrades.
-    - `observability`: Deploys Node Exporter and Promtail.
-    - `backup`: Configures Restic with Backblaze B2.
-    - `maintenance`: Automated server tidying (Docker prune/log-truncate, APT cleanup, Restic verify/prune, 10-min Docker auto-healing).
-    - `watchtower`: Automated Docker image updates.
-
-  - **Playbooks**:
-    - `bootstrap.yml`: Day 0 setup.
-    - `maintenance.yml`: Automated patching and cleanup.
-
-### 🔄 CI/CD (GitHub Actions)
-
-Fully automated pipelines to ensure code quality and security:
-
-- **IaC Linting**: Validates Terraform (`fmt`, `validate`), Ansible (`ansible-lint`), and Docker Compose files on every push.
-- **Security Scanning**: `gitleaks` scans every commit for accidental secret exposure.
-- **Script Analysis**: `shellcheck` ensures shell scripts are safe and robust.
-- **Dependabot**: Automatically keeps Actions and Docker images up to date.
-
-### 🛡️ Security & Backup
-
-- **Identity**: Centralized SSO with Authentik protecting all services.
-- **Secrets**: Managed via Ansible Vault and HashiCorp Vault.
-- **Backups**: Daily encrypted backups of persistent data to Backblaze B2 using Restic (automated via Ansible).
-
-## Services Overview
-
-| Category | Services |
-| :--- | :--- |
-| **Edge & Routing** | Traefik (Reverse Proxy), Cloudflare |
-| **Identity** | Authentik (SSO), HashiCorp Vault, Whisp (Secret-Sharing), Authy (2FA) |
-| **Observability** | Prometheus, Grafana, Loki, Promtail, AlertManager, Uptime Kuma |
-| **Development** | Gitea (Git Mirroring), Code-Server (Remote IDE) |
-| **Automation** | n8n, Watchtower, Sible (Ansible UI) |
-| **Content** | WordPress (CavyDev Blog), FreshRSS, Filestash |
-| **Dashboard** | Homarr |
-
-## Build in Public
-
-I document my infrastructure evolution, technical hurdles, and DevOps journey on my blog:
-[example.com](https://example.com)
-
-### Projects Spotlight
-
-I've developed several tools to streamline my homelab operations:
-
-- **[Sible](https://github.com/adam-benyekkou/Sible)**: A modern Web UI for Ansible orchestration, making playbook management and execution more accessible.
-- **[Whisp](https://github.com/adam-benyekkou/Whisp)**: A secure, lightweight secret-sharing application designed for privacy and ease of use.
+> **Note on data in this repository**
+> This repo is public and contains **no** real hostnames, IP addresses, e-mail addresses,
+> credentials, bucket names or account IDs. Anything environment-specific is a placeholder:
+> `<your-domain>`, `<server-ip>`, `<acme-email>`, `<telegram-chat-id>`. Real values live only in
+> untracked `.env` files on the host, in Ansible Vault, or in HashiCorp Vault.
 
 ---
-*Maintained by Adam Benyekkou — Senior Support & Junior DevOps.*
+
+## 1. Platform at a glance
+
+| Item | Value |
+| :--- | :--- |
+| Provider / location | Hetzner Cloud, `nbg1` (Nuremberg) |
+| Compute | 8 vCPU, 16 GB RAM, 75 GB SSD |
+| OS | Debian 13 (trixie), kernel 6.12 |
+| Container runtime | Docker Engine 29.x + Compose v2 |
+| Orchestration | Docker Compose, one directory per stack |
+| Ingress | Traefik v2.11 (HTTP→HTTPS redirect, ACME TLS-ALPN) |
+| Identity | Authentik 2024.12 (forward-auth on Traefik) |
+| Secrets | HashiCorp Vault (app secrets) + Ansible Vault (deploy secrets) |
+| Observability | Prometheus, Grafana, Loki, Promtail, cAdvisor, node-exporter, Alertmanager, Uptime Kuma |
+| Backups | restic → Backblaze B2, daily 03:30, `--keep-last 7` |
+| Host firewall | UFW + Fail2ban, unattended security upgrades |
+| Last audit | 2026-11-28 (live inventory, container labels, volumes, cron) |
+
+---
+
+## 2. Architecture
+
+Only three ports are reachable from the internet: **22** (SSH), **80** and **443** (Traefik).
+Everything else is either on an internal Docker network or bound to `127.0.0.1`.
+
+```mermaid
+flowchart TD
+    U["Client / browser"] -->|"HTTPS 443"| NET["Public DNS and TLS ACME"]
+    NET --> TR["Traefik v2.11 - routers from Docker labels"]
+
+    TR -->|"forward-auth"| AK["Authentik server - SSO and MFA"]
+    AK --- AKW["Authentik worker"]
+    AK --- AKDB["PostgreSQL 16"]
+    AK --- AKRD["Redis"]
+
+    TR --> EDGE["Edge and ops - Traefik dashboard, Dockge, Grafana"]
+    TR --> APPS["Applications - Gitea, FreshRSS, Filestash, Homarr, WordPress"]
+    TR --> TOOLS["Project demos - Sible, Whisp, Portfolio, Mobility, Dredge"]
+    TR --> MON["Status page - Uptime Kuma"]
+
+    subgraph DATA["Persistent data"]
+        PG["PostgreSQL 15 - Gitea"]
+        MDB["MariaDB 11 - WordPress"]
+        VOLS["Named Docker volumes - grafana, loki, prometheus, alertmanager, uptime-kuma, vault"]
+    end
+
+    APPS --> PG
+    APPS --> MDB
+    MON --> VOLS
+    EDGE --> VOLS
+
+    subgraph OBS["Observability - internal only"]
+        PROM["Prometheus"]
+        LOKI["Loki"]
+        PT["Promtail"]
+        CAD["cAdvisor"]
+        NE["node-exporter"]
+        AM["Alertmanager - 127.0.0.1:9093"]
+    end
+
+    CAD --> PROM
+    NE --> PROM
+    PROM --> AM
+    PT --> LOKI
+    AM -->|"Telegram alerts"| TG["On-call channel"]```
+
+The proxy layer is deliberately dumb: Traefik discovers routers from container labels
+(`providers.docker.exposedbydefault=false`), so a stack is routed by declaring labels, not by
+editing a central config file. Services that need authentication opt in with
+`traefik.http.routers.<name>.middlewares=authentik-auth@docker`.
+
+---
+
+## 3. Service inventory
+
+Ports below are **container-internal**. Nothing in the "Exposure" column is reachable from
+outside the host except SSH, 80 and 443.
+
+| Service | Role | Image / tech | Port | Exposure |
+| :--- | :--- | :--- | :--- | :--- |
+| Traefik | Reverse proxy, TLS termination, ACME | `traefik:v2.11` | 80, 443 | public |
+| Authentik server | SSO / IdP, forward-auth outpost | `ghcr.io/goauthentik/server:2024.12.1` | 9000 | public (login only) |
+| Authentik worker | Background tasks, outposts | same image | — | internal |
+| Authentik DB | PostgreSQL for Authentik | `postgres:16-alpine` | 5432 | internal |
+| Authentik Redis | Cache / session store | `redis:alpine` | 6379 | internal |
+| Vault | Application secrets store | `hashicorp/vault` | 8210 | loopback only |
+| Whisp | Secret-sharing app | `ghcr.io/<your-gh-org>/whisp-secret` | 8000 | public |
+| Sible | Ansible orchestration UI | `ghcr.io/<your-gh-org>/sible` | 8000 | public |
+| Gitea | Self-hosted Git and packages | `gitea/gitea` | 3000 / 22 (host 2222) | public |
+| Gitea DB | PostgreSQL for Gitea | `postgres:15` | 5432 | internal |
+| Dockge | Compose stack manager | `louislam/dockge:1` | 5001 | SSO |
+| Homarr | Dashboard and bookmarks | `ghcr.io/ajnart/homarr` | 7575 | SSO |
+| Grafana | Dashboards | `grafana/grafana` | 3000 | SSO |
+| Prometheus | Metrics TSDB (7 d / 5 GB cap) | `prom/prometheus` | 9090 | internal |
+| Alertmanager | Alert routing to Telegram | `prom/alertmanager:v0.35.0` | 9093 | loopback only |
+| Loki | Log store | `grafana/loki:2.9.3` | 3100 | internal |
+| Promtail | Log shipper (Docker SD) | `grafana/promtail:2.9.3` | 9080 | internal |
+| cAdvisor | Container metrics | `gcr.io/cadvisor/cadvisor` | 8080 | internal |
+| node-exporter | Host metrics | `prom/node-exporter` | 9100 | internal |
+| Uptime Kuma | Uptime checks and status page | `louislam/uptime-kuma` | 3001 | public |
+| WordPress | Blog | `wordpress:latest` | 80 | public |
+| MariaDB | Database for WordPress | `mariadb:11` | 3306 | internal |
+| FreshRSS | RSS reader | `freshrss/freshrss` | 80 | SSO |
+| Filestash | Web file browser | `machines/filestash` | 8334 | SSO |
+| SearXNG | Meta search engine | `searxng/searxng` | 8080 (host 8888) | loopback only |
+| Portfolio | Angular site behind nginx | `ghcr.io/<your-gh-org>/my-portfolio` | 80 | public |
+| Mobility demo | Flask app | `ghcr.io/<your-gh-org>/mobility-arep-internship` | 8050 | public |
+| Dredge demo | FastAPI demo | `ghcr.io/<your-gh-org>/dredge-demo` | 8000 | public |
+
+Health of the whole node is visible on Uptime Kuma; metrics and alerts stay internal by design,
+so the monitoring plane cannot be used as a foothold.
+
+---
+
+## 4. Repository layout
+
+```text
+.
+├── README.md                  # this file
+├── SECURITY.md                # security model, layer by layer
+├── MAINTENANCE.md             # log / disk / backup maintenance runbook
+├── ansible.cfg
+├── requirements.yml           # Ansible Galaxy collections
+├── .env.example               # placeholder template for stack env files
+├── .github/workflows/         # CI: lint-docker, lint-iac, lint-scripts, security
+├── terraform/                 # Hetzner server + SSH key (state is never committed)
+├── ansible/
+│   ├── inventory/             # group_vars / host_vars (vault-encrypted when sensitive)
+│   ├── playbooks/             # bootstrap, system, apps, maintenance, backup-restic, site
+│   └── roles/                 # apps, backup, docker-runtime, edge-proxy, maintenance,
+│                              # observability, security-hardening, system-essentials,
+│                              # vault-secrets, watchtower
+├── scripts/                   # setup_infra.sh (stack skeleton), get-docker.sh
+└── stacks/                    # one directory per Compose stack
+    ├── apprise/               # notification API (drained)
+    ├── authentik/             # SSO
+    ├── blog/                  # WordPress + MariaDB
+    ├── code-server/           # remote IDE (defined, not deployed)
+    ├── dockge/
+    ├── dredge-demo/
+    ├── filestash/
+    ├── freshrss/
+    ├── gitea/
+    ├── greenroots/            # e-commerce project (defined, not deployed)
+    ├── homarr/
+    ├── mobility-arep-internship/
+    ├── monitoring/            # Prometheus, Grafana, Loki, Promtail, cAdvisor, Alertmanager
+    ├── my-portfolio/
+    ├── n8n/                   # workflow automation (app commented out, see §9)
+    ├── sible/
+    ├── traefik/
+    ├── uptime-kuma/
+    ├── vault/
+    └── whisp/
+```
+
+### Stack conventions
+
+- One directory per stack, one `docker-compose.yml` (or `compose.yaml`), plus the config files
+  that stack mounts (`prometheus.yml`, `loki-config.yml`, `alertmanager.yml`, …).
+- Runtime data is **never** committed: `.env`, `data/`, `*_data/`, `certs/`, `letsencrypt/` are
+  git-ignored. Each stack carries its own `.env` on the host.
+- All stacks join the external `proxy-network`. Databases get a second, stack-private network
+  (`gitea_gitea-internal`, `blog_wordpress_internal`, `n8n_automation_network`).
+- Public routing is declared with Traefik labels inside the stack itself — no central routing
+  table to drift out of sync.
+- Application images are built in their own repositories and pulled by tag; the stack
+  directories hold only deployment concerns (env, volumes, labels, healthchecks).
+
+---
+
+## 5. Network and reverse proxy
+
+**Networks**
+
+| Network | Purpose |
+| :--- | :--- |
+| `proxy-network` (external, bridge) | Shared ingress network — Traefik plus every routed container |
+| `gitea_gitea-internal` | Gitea ↔ PostgreSQL |
+| `blog_wordpress_internal` | WordPress ↔ MariaDB |
+| `n8n_automation_network` | n8n ↔ its PostgreSQL (currently unused, see §9) |
+
+**Ingress rules**
+
+- `web` (:80) redirects permanently to `websecure` (:443).
+- Certificates are issued per router with the `myresolver` ACME resolver (TLS-ALPN-01,
+  auto-renewed, stored in `stacks/traefik/letsencrypt/acme.json` — git-ignored).
+- The Traefik dashboard has its own router, restricted to `/api` and `/dashboard` and protected
+  by Authentik. The Authentik outpost callback path (`/outpost.goauthentik.io/`) has a separate,
+  unauthenticated router to avoid redirect loops.
+- The Docker socket is mounted **read-only** into Traefik, with `no-new-privileges`.
+- Host-published ports across the node: `22`, `80`, `443`, `2222` (Gitea SSH), plus loopback
+  bindings for Vault (`127.0.0.1:8210`), Alertmanager (`127.0.0.1:9093`) and SearXNG
+  (`127.0.0.1:8888`).
+
+---
+
+## 6. Security model
+
+Layers, from the outside in — details in [`SECURITY.md`](SECURITY.md):
+
+1. **Perimeter** — UFW default-deny inbound except 22/80/443/2222; Fail2ban on SSH; password
+   authentication disabled; unattended security upgrades enabled.
+2. **Identity** — Authentik SSO with MFA in front of administrative surfaces (Traefik dashboard,
+   Dockge, Grafana, Homarr, FreshRSS, Filestash). Public-by-design services (blog, status page,
+   project demos, Gitea, Sible, Whisp) are explicit choices: each is a deliberate router without
+   the `authentik-auth` middleware, not an oversight.
+3. **Secrets** — no credential is committed. Deploy-time secrets use Ansible Vault; runtime
+   secrets live in `.env` files (mode 600) or HashiCorp Vault. Alertmanager reads its bot token
+   from a `0600` file mounted read-only (`bot_token_file`), never from the YAML.
+4. **Supply chain** — GitHub Actions: Gitleaks on push, Checkov + Trivy + dependency review on
+   pull requests, weekly full audit with a Syft SBOM. Dependabot keeps Actions and images
+   current.
+5. **Least privilege** — `no-new-privileges` on edge containers; only cAdvisor runs privileged
+   (it needs cgroup access); databases are unreachable from outside their stack network.
+
+Nothing sensitive is published here. If you find something that looks like a real credential,
+domain or address in this repository, treat it as a bug and open an issue.
+
+---
+
+## 7. Backups and disaster recovery
+
+```mermaid
+flowchart LR
+    CRON["cron 03:30 daily"] --> BK["backup.sh - flock single instance"]
+    BK --> S1["SQLite consistent dump with integrity_check"]
+    BK --> S2["Docker named volumes - tar.gz via throwaway alpine"]
+    BK --> S3["Metadata - crontab, volume list"]
+    S1 --> STAGE["staging directory"]
+    S2 --> STAGE
+    S3 --> STAGE
+    STAGE --> RESTIC["restic backup - tag hermes-daily"]
+    RESTIC --> B2["Backblaze B2 - encrypted repository"]
+    RESTIC --> FORGET["restic forget --keep-last 7 --prune"]
+    WATCH["cron 08:00 - check_age.sh"] -->|"no snapshot newer than 36 h"| TG["Telegram alert"]
+    B2 -.->|"restic snapshots"| WATCH```
+
+**What is backed up**
+
+- Every SQLite database under the service trees, dumped through the SQLite backup API (never by
+  copying a live `.db`), each dump verified with `PRAGMA integrity_check`.
+- All **named** Docker volumes, archived with a disposable `alpine` container (the Docker root
+  is not readable by the backup user). Anonymous 64-hex volumes are skipped on purpose.
+- Metadata: crontab, `docker volume ls`, local diffs of the agent install — enough to rebuild
+  context, not just data.
+- `/etc` on a best-effort basis: unreadable files are tolerated, and restic exit code 3 is
+  treated as a warning rather than a failure.
+
+**Retention** — `--keep-last 7` grouped by tag: at most 7 daily snapshots, older ones pruned in
+the same run. Logs older than 30 days are purged; run logs are kept.
+
+**Failure handling** — `check_age.sh` runs at 08:00 and raises a Telegram alert if the newest
+snapshot is older than 36 h, if the repository is unreadable, or if restic errors. It is
+rate-limited to one alert per 24 h. The backup script fails closed: missing credentials abort
+the run instead of writing a partial snapshot.
+
+**Restore**
+
+```bash
+restic snapshots --tag hermes-daily
+restic restore latest --target /tmp/restore
+# SQLite: put the dumped file back in place, or replay it with sqlite3 .restore
+# Volumes:
+docker run --rm -v <volume>:/dst -v /tmp/restore/volumes:/src alpine \
+  sh -c 'cd /dst && tar xzf /src/<volume>.tgz'
+```
+
+A monthly `restic check` validates repository integrity; a restore drill is the only real proof,
+so it is done deliberately rather than assumed.
+
+---
+
+## 8. Observability and maintenance
+
+- **Metrics** — node-exporter (host) and cAdvisor (containers, `--docker_only`, disk metrics
+  disabled to keep CPU near zero). Prometheus scrapes every 60 s with bounded retention
+  (7 days / 5 GB): the disk is small, and unbounded TSDB growth is how homelabs die.
+- **Logs** — Promtail tails container stdout through the Docker API and ships to Loki. Container
+  logs are capped at 3 × 50 MB by `/etc/docker/daemon.json`, so no noisy container can fill the
+  disk.
+- **Alerts** — Alertmanager to Telegram, split by severity (`critical` re-notifies hourly,
+  `warning` every 4 h), with node rules for CPU, memory, disk and service availability.
+- **Uptime** — Uptime Kuma probes the public endpoints and serves the status page.
+- **Weekly hygiene** (Sunday, root cron) — `docker image prune` (dangling only),
+  `docker container prune --filter until=24h`, `docker builder prune --filter until=168h`.
+  Volume pruning is deliberately **not** automated: an unused named volume is data, not garbage.
+
+Runbook, log policy and the rules for adding a service are in
+[`MAINTENANCE.md`](MAINTENANCE.md).
+
+---
+
+## 9. Current state, gaps and honest notes
+
+An audit that only lists successes is useless, so:
+
+- **Backup credentials come from an untracked env file.** At the last audit the daily job
+  aborted at the credential check — it failed *closed* rather than producing empty snapshots.
+  Verify with `restic snapshots --tag hermes-daily` before trusting the retention claim.
+- **CrowdSec is gone.** It was removed from the host; Fail2ban and UFW cover the perimeter now.
+  The stale Prometheus scrape target pointing at `127.0.0.1:6060` was dropped in this revision.
+- **n8n is decommissioned but its database still runs.** The `n8n` service is commented out in
+  its compose file; an orphaned `postgres` container from that project is still up. Safe to stop
+  once its data is confirmed unnecessary.
+- **code-server, Apprise and Greenroots are defined but not deployed.** Their stacks are kept
+  for reference; no container is running.
+- **The Watchtower Ansible role is legacy.** No Watchtower container runs; images are updated
+  manually through Dockge.
+- **Debian 13, not 12.** Terraform still requests `debian-12` for rebuilds, which no longer
+  matches the running host. Left untouched here because it changes provisioning behaviour.
+- **SearXNG is unmanaged.** It runs outside Compose (`docker run`, loopback only) and is
+  therefore not reproducible from this repository.
+
+---
+
+## 10. Not yet versioned
+
+Running on the host but absent from `stacks/`, listed for completeness rather than invented:
+
+| Workload | Notes |
+| :--- | :--- |
+| SearXNG | Started outside Compose, loopback binding, no Traefik router |
+| `sible-demo` | Staging variant of Sible with its own compose file, no public router |
+| Private assistant stack | Personal service on `proxy-network` behind an Authentik outpost; intentionally not published |
+
+---
+
+## 11. Adding a service
+
+1. `mkdir stacks/<name>` and write a compose file following the conventions in §4.
+2. Put every variable in `.env` (start from [`.env.example`](.env.example)) — never inline.
+3. Attach `proxy-network`; add a private network if the service needs a database.
+4. Add Traefik labels: `traefik.enable=true`, a `Host(...)` rule using your own domain,
+   `entrypoints=websecure`, `tls.certresolver=myresolver`, and
+   `middlewares=authentik-auth@docker` unless public access is intentional.
+5. Log to stdout only; never write log files inside the container.
+6. Deploy with `docker compose up -d`, confirm it in the dashboard, then watch CPU and disk in
+   Grafana for a day before calling it done.
+
+---
+
+## 12. CI
+
+| Workflow | What it does |
+| :--- | :--- |
+| `lint-docker.yml` | Validates every Compose file (`docker compose config`) |
+| `lint-iac.yml` | `terraform fmt` / `validate`, `ansible-lint` |
+| `lint-scripts.yml` | `shellcheck` on `scripts/` |
+| `security.yml` | Gitleaks on push; Checkov, Trivy and dependency review on PR; weekly Syft SBOM |
+
+---
+
+*Maintained by Adam Benyekkou — Support Engineer moving into DevOps/SRE.*

@@ -1,35 +1,92 @@
-# My Security Implementation Walkthrough
+# Security Model
 
-Security is the core of this homelab. I've implemented a "defense in depth" strategy that covers everything from the code I write to the infrastructure I deploy. Here is a walkthrough of the security layers I've built.
+Defence in depth on a single node: the perimeter is narrow, identity is centralised, secrets never
+reach Git, and the CI pipeline assumes I will eventually make a mistake.
 
-## 1. Identity & Access (The Gatekeeper)
+Layer by layer, from the outside in.
 
-I don't expose services directly to the internet without protection.
-*   **Authentik SSO**: I use Authentik as my central identity provider. Every service in my lab is protected behind this SSO layer.
-*   **Multi-Factor Authentication**: I've integrated **Authy** for 2FA. Even if my credentials are leaked, nobody can access my dashboard or services without my physical device.
-*   **HashiCorp Vault**: All my sensitive secrets are stored in Vault, meaning I don't have to hardcode passwords in my configuration files.
+---
 
-## 2. My CI/CD Security Pipeline
+## 1. Perimeter
 
-I built a tiered security pipeline in GitHub Actions that acts as a "Security Gate" for every change I make.
+- **UFW** — default deny inbound. Open: `22` (SSH), `80`, `443` (Traefik), `2222` (Gitea SSH).
+- **Fail2ban** — SSH brute-force protection with automatic bans.
+- **SSH** — key-only authentication, password login disabled, root login disabled.
+- **Unattended upgrades** — security patches installed daily without manual intervention.
+- **CrowdSec removed** — it was decommissioned; traces (including a Prometheus scrape target) have
+  been cleaned up. Fail2ban and UFW cover the same ground at this scale.
 
-### Tier 1: The Immediate Gate (On Push)
-Every time I push code, I run **Gitleaks**. It scans my entire Git history to make sure I haven't accidentally committed a secret or a private key. It’s my first line of defense against human error.
+Nothing else listens on a public interface. Administrative endpoints (Vault, Alertmanager,
+SearXNG) bind to `127.0.0.1` and are reached over an SSH tunnel, or not at all.
 
-### Tier 2: The Deep Audit (On Pull Request)
-Before I merge any change, I run a deep analysis:
-*   **Checkov**: This tool audits my Terraform and Ansible files against hundreds of security policies (like checking for open ports or unencrypted disks).
-*   **Trivy**: I use Trivy to scan my Infrastructure as Code (IaC) and my Docker Compose files for misconfigurations.
-*   **Dependency Review**: I scan for vulnerabilities in the libraries and Docker images I use. If a package has a known CVE, the pipeline blocks the merge.
+## 2. Ingress and identity
 
-### Tier 3: The Continuous Audit (Weekly)
-Security isn't "set and forget." Every Sunday, I trigger a full repo audit and generate a **Software Bill of Materials (SBOM)** using Syft. This gives me a full inventory of everything running in my lab and catches new vulnerabilities discovered in old code.
+- **One ingress** — Traefik is the only process binding :80/:443. Every service is a router
+  discovered from Docker labels, with `providers.docker.exposedbydefault=false`, so an unlabelled
+  container is unreachable from the internet by construction.
+- **SSO by default** — Authentik (with MFA) gates the administrative surfaces: Traefik dashboard,
+  Dockge, Grafana, Homarr, FreshRSS, Filestash. Enforcement happens at the proxy via a
+  forward-auth middleware, not inside each application, so a misconfigured app cannot opt itself
+  out of authentication.
+- **Public by intention** — blog, status page, Gitea, Sible, Whisp and the project demos are
+  exposed without SSO. Each is a deliberate router; the list is reviewed quarterly.
+- **TLS** — ACME TLS-ALPN-01 per router, auto-renewed, keys stored in a git-ignored `acme.json`.
 
-## 3. Infrastructure Hardening
+## 3. Secrets
 
-On the VPS itself, I've implemented several hardening measures via Ansible:
-*   **SSH Lockdown**: I've disabled password authentication and restricted SSH access.
-*   **Firewalling**: I use UFW and Fail2ban to automatically block malicious actors.
-*   **Unattended Upgrades**: The system is configured to automatically install security patches every day, so I'm never running outdated, vulnerable software.
+- **Never in Git.** `.env`, `*.env`, `certs/`, `letsencrypt/`, `*.pem`, `*.key`, `*.tfvars` and
+  Terraform state are all git-ignored. This repository uses placeholders only.
+- **Deploy-time** secrets (B2 credentials, restic password, bootstrap values) belong in Ansible
+  Vault or an operator-supplied env file, never in `group_vars`.
+- **Runtime** secrets live in per-stack `.env` files with mode 600, or in HashiCorp Vault.
+- **File-based injection where possible** — Alertmanager reads its Telegram bot token from a 0600
+  file mounted read-only (`bot_token_file`), so it never appears in `alertmanager.yml`, in
+  `docker inspect`, or in a process listing.
+- **Backup repository** is encrypted client-side by restic; the storage provider sees ciphertext
+  and opaque object names only.
 
-This walkthrough represents my commitment to building a professional-grade, secure DevOps environment.
+## 4. Container hardening
+
+- Traefik mounts the Docker socket **read-only** with `no-new-privileges:true`.
+- Only cAdvisor runs privileged — it needs cgroup visibility; everything else runs unprivileged.
+- Databases (PostgreSQL, MariaDB, Redis) have no published ports and sit on stack-private
+  networks, reachable only by their own application.
+- Images are pinned by version where behaviour matters; `latest` is limited to services whose
+  upgrade is reversible and monitored.
+- Container logs are capped (3 × 50 MB), so log flooding cannot exhaust the disk.
+
+## 5. CI/CD security pipeline
+
+Tiered GitHub Actions gates, in `.github/workflows/security.yml`:
+
+| Tier | Trigger | Checks |
+| :--- | :--- | :--- |
+| 1 — Immediate | every push | **Gitleaks** over full history (secrets, private keys) |
+| 2 — Deep | pull request | **Checkov** (Terraform/Ansible policy), **Trivy** (IaC and Compose misconfiguration), **dependency review** (known CVEs block the merge) |
+| 3 — Continuous | weekly | full repo audit plus a **Syft** SBOM, so new CVEs in old code surface without a commit |
+
+Linting runs alongside: `docker compose config`, `terraform fmt`/`validate`, `ansible-lint`,
+`shellcheck`. Dependabot keeps Actions and base images current.
+
+## 6. Backup and recovery as a security control
+
+Ransomware and fat-finger deletions are the realistic threat to a personal platform. Controls:
+
+- Backups are **off-host** and encrypted; the host cannot rewrite history silently.
+- The job **fails closed** on missing credentials rather than writing an empty snapshot.
+- A watchdog alerts when the newest snapshot is older than 36 h — backups that stop are detected
+  within a day and a half, not at restore time.
+- Restore is documented and drilled, not improvised.
+
+## 7. Known limitations
+
+- Single node: no HA. A host loss means rebuild from Terraform + Ansible + restic.
+- Monitoring is internal-only by design, which means a total outage is detected by Uptime Kuma
+  (external) rather than by Prometheus.
+- The public/SSO split is enforced by convention and labels, not by policy-as-code; a review
+  checklist item stands in for that.
+
+---
+
+If you spot what looks like a real credential, domain or IP address in this public repository,
+treat it as a vulnerability and open an issue.

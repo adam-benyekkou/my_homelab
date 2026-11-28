@@ -1,31 +1,117 @@
-# My Homelab Maintenance Walkthrough
+# Maintenance Runbook
 
-Running a homelab on a VPS means I have to be careful about resources—especially disk space. I've built a multi-layered maintenance system to keep the system lean and healthy without me having to touch it every day.
+A homelab on one 75 GB VPS is a disk-space problem wearing a DevOps costume. This document is
+the operating policy: what is bounded, what cleans itself up, and what must never be automated.
 
-## How I Manage Logs
+Current baseline: ~30 containers, ~56 GB used of 75 GB, 8 vCPU / 16 GB RAM.
 
-Logs used to be my biggest headache, taking up gigabytes of space. Here is how I solved it:
+---
 
-### 1. Stopping the Bloat at the Source (Docker)
-I configured a global logging policy in `/etc/docker/daemon.json`. I set it to use the `json-file` driver but limited every single container to a maximum of 3 files of 10MB each. This means no matter how chatty a service like cAdvisor gets, it can never use more than 30MB of disk space for its logs.
+## 1. Log policy
 
-### 2. Taming the System Journal
-I noticed the system journal was also growing quite large. I set up a rolling window so I only keep the last 7 days of historical logs. If I haven't looked at a system error within a week, it’s probably not relevant anymore, and Loki likely has it anyway.
+**Container logs** — the Docker daemon sets a global ceiling in `/etc/docker/daemon.json`:
 
-## My Automated Maintenance Pipeline
+```json
+{ "log-driver": "json-file", "log-opts": { "max-size": "50m", "max-file": "3" } }
+```
 
-I wrote an Ansible role specifically for maintenance that handles the "dirty work" every week. Here is what my pipeline does:
+Every container is capped at 3 × 50 MB. A chatty service (cAdvisor is the classic offender)
+cannot fill the disk, and no per-service override is needed.
 
-*   **System Cleanup**: Every Sunday at 03:00, I run a `docker system prune`. This wipes out stopped containers, unused networks, and dangling images that I don't need anymore.
-*   **Package Management**: Shortly after, I trigger an APT cleanup (`autoremove` and `autoclean`) to keep the OS package cache from bloating.
-*   **The "Clean Slate" Truncation**: Even with Docker rotation, I implemented a weekly task that forcefully truncates all `.log` files to 0 bytes. It’s a bit aggressive, but it ensures I start every Monday with a fresh disk.
-*   **Backup Hygiene**: My Restic backups are pruned weekly. I kept it simple: I keep 7 daily, 4 weekly, and 6 monthly snapshots. Every month, I also run a full integrity check to make sure my data is actually recoverable.
+**Application logs** — services log to stdout/stderr only. Persisted logs are shipped to Loki by
+Promtail, which discovers containers through the Docker API. Nothing writes log files inside a
+container: files in a container are invisible to rotation and survive as dead weight in the
+writable layer.
 
-## My Rules for New Services
+**Journal** — `journalctl --vacuum-time=7d` weekly. A week of history is enough; anything worth
+keeping is already in Loki.
 
-When I add a new stack, I follow these rules to make sure I don't break my maintenance flow:
-1.  **Stdout Only**: I always log to stdout/stderr. If I need persistence, I ship it to Loki instead of writing to a file inside the container.
-2.  **Monitor First**: I always check my Grafana dashboard after adding a service to see the impact on disk and CPU.
-3.  **Log Levels**: If a service is too noisy, I immediately drop the log level to `WARN` in the environment variables.
+**Prune log** — `/var/log/docker-prune.log`, rotated weekly by logrotate (`rotate 8`, compressed).
 
-This setup allows me to focus on building new things instead of cleaning up disk space.
+---
+
+## 2. Weekly cleanup (Sunday, root cron in `/etc/cron.d/docker-prune`)
+
+| Time | Command | Why |
+| :--- | :--- | :--- |
+| 04:15 | `docker image prune -f` | Removes dangling (`<none>`) images only |
+| 04:25 | `docker container prune -f --filter until=24h` | Keeps a container stopped 10 minutes ago for debugging |
+| 04:35 | `docker builder prune -f --filter until=168h` | Keeps the last week of build cache so rebuilds stay fast |
+| 04:45 | `apt-get autoremove -y && apt-get autoclean -y` | Package cache hygiene |
+| 05:00 | `journalctl --vacuum-time=7d` | Journal bound |
+
+**Deliberately not automated**
+
+- `docker system prune -a` — would delete the base images of every stopped stack.
+- `--volumes` — a named volume holds data, and "no container is using it" is not proof it is
+  useless. Volume cleanup is manual, after inspection.
+- `docker network prune` — would break stacks started with `docker run` on a named network.
+
+Manual volume review when disk pressure appears:
+
+```bash
+docker system df -v                       # per-volume size
+docker volume ls
+docker volume inspect <name>              # check the com.docker.compose.project label
+# back it up first, then remove; never bulk-delete
+```
+
+Named volumes currently in use: `monitoring_*` (prometheus, grafana, loki, alertmanager),
+`uptime-kuma_uptime_kuma_data`, `vault_vault_data`, `blog_wordpress_data`,
+`blog_wordpress_db_data`, `mobility-arep-internship_mobility_data`.
+
+---
+
+## 3. Backup hygiene
+
+- **Daily 03:30** — `backup.sh`: SQLite dumps (verified), named volume tarballs, metadata, then a
+  single `restic backup` to the off-site repository.
+- **Retention** — `restic forget --keep-last 7 --prune` runs in the *same* invocation: at most
+  seven daily snapshots, never a separate "prune later" job that can drift.
+- **Watchdog 08:00** — `check_age.sh` alerts on Telegram if the newest snapshot is older than
+  36 h, missing, or if restic fails. One alert per 24 h maximum.
+- **Monthly** — `restic check` for repository integrity. A backup never restored is a hypothesis,
+  so a restore drill (README §7) is part of the quarterly review.
+
+The script fails closed: missing credentials abort the run. A silent zero-byte success is worse
+than a loud failure.
+
+---
+
+## 4. Updating a stack
+
+1. Confirm a recent snapshot if the stack holds data.
+2. Note the current image tag so rollback is one line.
+3. `docker compose pull && docker compose up -d` — one stack at a time, never the whole host.
+4. Check: container healthy, router reachable, Grafana CPU/memory for 15 min, Loki for new errors.
+5. Rollback: set the previous tag, `docker compose up -d`.
+
+Images are pinned where it matters (Loki and Promtail `2.9.3`, Authentik `2024.12.1`,
+Alertmanager `v0.35.0`, Dockge `1`); `latest` is used only where an upgrade is tolerable and
+reversible.
+
+---
+
+## 5. Rules for adding a service
+
+1. **Logs to stdout** — no files, no rotation to maintain.
+2. **No published host port** — join `proxy-network`, route through Traefik labels. Loopback
+   binding (`127.0.0.1:<port>`) only for admin tooling that must not go through the proxy.
+3. **Auth decided explicitly** — add `authentik-auth@docker` unless public access is the point.
+4. **Data in a named volume or a bind mount under the stack directory** — never in the container
+   layer. Anything under `data/` must be git-ignored and reachable by the backup job.
+5. **Secrets in `.env`** (mode 600) or Vault. Nothing inline, nothing committed.
+6. **Check the cost** — after 24 h, look at the container's CPU and disk in Grafana. A service
+   idling at 15 % of a core gets fixed or removed.
+
+---
+
+## 6. Periodic checklist
+
+| Frequency | Task |
+| :--- | :--- |
+| Weekly | Skim Grafana disk/CPU, confirm the prune log has no errors, confirm Uptime Kuma is green |
+| Weekly | `restic snapshots --tag hermes-daily` returns a fresh snapshot |
+| Monthly | `restic check`, review open Dependabot PRs, clear leftover `*.bak-*` files in stacks |
+| Quarterly | Restore drill into a scratch directory; review public routers vs. SSO routers |
+| On change | Update this file and the README inventory in the same commit |
