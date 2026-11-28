@@ -95,7 +95,7 @@ editing a central config file. Services that need authentication opt in with
 ## 3. Service inventory
 
 Ports below are **container-internal**. Nothing in the "Exposure" column is reachable from
-outside the host except SSH, 80 and 443.
+outside the host except SSH (22), 80, 443 and Gitea's SSH port (2222).
 
 | Service | Role | Image / tech | Port | Exposure |
 | :--- | :--- | :--- | :--- | :--- |
