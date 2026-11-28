@@ -1,57 +1,51 @@
 # SPDX-License-Identifier: MIT-0
 ---
 # tasks file for roles/maintenance
+#
+# Mirrors the policy actually applied on the host. The previous version ran
+# `docker system prune -af --volumes` weekly, which deletes every unused image
+# AND every named volume of stopped stacks. A named volume is data, not garbage:
+# volume cleanup is a deliberate manual operation, never a cron job.
 
-- name: Weekly Docker System Prune
+- name: Weekly prune of dangling images only
   ansible.builtin.cron:
-    name: "docker_cleanup"
+    name: "docker_image_prune"
     weekday: "0"
-    hour: "3"
-    minute: "0"
-    job: "/usr/bin/docker system prune -af --volumes"
+    hour: "4"
+    minute: "15"
+    job: "/usr/bin/docker image prune -f >> /var/log/docker-prune.log 2>&1"
 
-- name: Weekly APT Housekeeping
+- name: Weekly prune of containers stopped for more than 24h
+  ansible.builtin.cron:
+    name: "docker_container_prune"
+    weekday: "0"
+    hour: "4"
+    minute: "25"
+    job: "/usr/bin/docker container prune -f --filter until=24h >> /var/log/docker-prune.log 2>&1"
+
+- name: Weekly prune of build cache older than 7 days
+  ansible.builtin.cron:
+    name: "docker_builder_prune"
+    weekday: "0"
+    hour: "4"
+    minute: "35"
+    job: "/usr/bin/docker builder prune -f --filter until=168h >> /var/log/docker-prune.log 2>&1"
+
+- name: Weekly APT housekeeping
   ansible.builtin.cron:
     name: "apt_cleanup"
     weekday: "0"
     hour: "4"
-    minute: "30"
+    minute: "45"
     job: "apt-get autoremove -y && apt-get autoclean -y"
 
-- name: Weekly Restic Backup Pruning
-  ansible.builtin.cron:
-    name: "restic_prune"
-    weekday: "6"
-    hour: "2"
-    minute: "0"
-    job: "/usr/local/bin/restic forget --keep-daily 7 --keep-weekly 4 --keep-monthly 6 --prune"
-
-- name: Weekly Docker Log Truncation
-  ansible.builtin.cron:
-    name: "docker_log_truncation"
-    weekday: "0"
-    hour: "5"
-    minute: "0"
-    job: "find /var/lib/docker/containers/ -name \"*.log\" -exec truncate -s 0 {} \\;"
-
-- name: Weekly System Journal Cleanup
+- name: Weekly journal vacuum (7 days)
   ansible.builtin.cron:
     name: "journald_cleanup"
     weekday: "0"
     hour: "5"
-    minute: "30"
+    minute: "0"
     job: "/usr/bin/journalctl --vacuum-time=7d"
 
-- name: Monthly Restic Integrity Check
-  ansible.builtin.cron:
-    name: "restic_verify"
-    day: "15"
-    hour: "4"
-    minute: "0"
-    job: "/usr/local/bin/restic check"
-
-- name: Auto-Healing - 10 Min Docker Reconciler
-  ansible.builtin.cron:
-    name: "docker_stack_reconciler"
-    minute: "*/10"
-    job: "find /home/{{ sysadmin_user | default('sysadmin') }}/homelab/stacks -type f -name 'docker-compose.yml' -execdir docker compose up -d \\;"
+# Retention is enforced by the backup script itself (restic forget --keep-last 7
+# --prune in the same run as the backup), so no separate prune job is scheduled.

@@ -24,7 +24,3 @@ scrape_configs:
   - job_name: 'cadvisor'
     static_configs:
       - targets: ['cadvisor:8080']
-  
-  - job_name: 'crowdsec'
-    static_configs:
-      - targets: ['127.0.0.1:6060'] # L'API de ton container CrowdSec

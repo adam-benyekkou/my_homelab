@@ -2,11 +2,23 @@ version: "3.8"
 services:
   cadvisor:
     image: gcr.io/cadvisor/cadvisor:latest
+    # Docker 29 exige la plateforme explicite pour recréer ce conteneur.
+    platform: linux/amd64
     container_name: cadvisor
     restart: unless-stopped
     privileged: true
+    # Optimisation CPU (2026-11-27) : 17.2% -> ~0.3% d'un coeur.
+    # - docker_only : n'énumère que les cgroups Docker, pas tout l'hôte.
+    # - disable_metrics : ne garde que cpu, memory, network (+oom_event).
+    #   `disk` est LE gros consommateur : le calcul de container_fs_usage_bytes
+    #   parcourt l'overlay de chaque conteneur (1,2 s/collecte) => 10 pts de CPU.
+    #   Aucun dashboard Grafana ne l'utilise ; node-exporter couvre le disque.
+    # - housekeeping 30s au lieu de 1s (défaut) : 30x moins de lectures cgroups.
     command:
-      - --housekeeping_interval=60s
+      - --docker_only=true
+      - --housekeeping_interval=30s
+      - --max_housekeeping_interval=1m
+      - --disable_metrics=advtcp,app,cpuLoad,cpu_topology,cpuset,disk,diskIO,hugetlb,memory_numa,percpu,perf_event,pressure,process,referenced_memory,resctrl,sched,tcp,udp
     volumes:
       - /:/rootfs:ro
       - /var/run:/var/run:ro
@@ -36,10 +48,40 @@ services:
     image: prom/prometheus:latest
     container_name: prometheus
     restart: unless-stopped
+    # Rétention bornée : 7 jours ET 5 Go (le disque n'a que 11 Go libres).
+    # --web.enable-lifecycle est indispensable pour POST /-/reload.
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=7d
+      - --storage.tsdb.retention.size=5GB
+      - --web.enable-lifecycle
     volumes:
       - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - ./alerts:/etc/prometheus/alerts:ro
       - prometheus_data:/prometheus
+    networks:
+      - proxy-network
+  alertmanager:
+    image: prom/alertmanager:v0.35.0
+    container_name: alertmanager
+    restart: unless-stopped
+    # L'image tourne en nobody (65534) : les secrets doivent lui appartenir.
+    user: "65534:65534"
+    command:
+      - --config.file=/etc/alertmanager/alertmanager.yml
+      - --storage.path=/alertmanager
+      - --data.retention=120h
+      - --cluster.listen-address=
+    # API/UI sur loopback uniquement (test de la chaîne, debug local).
+    ports:
+      - "127.0.0.1:9093:9093"
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - ./alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - ./secrets:/etc/alertmanager/secrets:ro
+      - alertmanager_data:/alertmanager
     networks:
       - proxy-network
   grafana:
@@ -68,8 +110,12 @@ services:
     image: grafana/loki:2.9.3
     container_name: loki
     restart: unless-stopped
+    # Config montee explicitement : sans elle loki tourne sur le
+    # local-config.yaml de l'image, qui n'a AUCUNE retention.
+    command: -config.file=/etc/loki/loki-config.yml
     volumes:
       - loki_data:/loki
+      - ./loki-config.yml:/etc/loki/loki-config.yml:ro
     networks:
       - proxy-network
   promtail:
@@ -86,6 +132,7 @@ services:
       - proxy-network
 volumes:
   prometheus_data: null
+  alertmanager_data: null
   grafana_data: null
   loki_data: null
 networks:

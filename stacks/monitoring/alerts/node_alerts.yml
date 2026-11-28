@@ -67,7 +67,8 @@ groups:
       
       # High container memory
       - alert: ContainerHighMemory
-        expr: (container_memory_usage_bytes / container_spec_memory_limit_bytes) * 100 > 90
+        # Un conteneur sans limite memoire divise par 0 -> +Inf -> fausse alerte.
+        expr: container_spec_memory_limit_bytes > 0 and (container_memory_usage_bytes / container_spec_memory_limit_bytes) * 100 > 90
         for: 5m
         labels:
           severity: warning
