@@ -13,7 +13,7 @@ services:
       - proxy-network
     labels:
       - traefik.enable=true
-      - traefik.http.routers.freshrss.rule=Host(`freshrss.example.com`)
+      - traefik.http.routers.freshrss.rule=Host(`freshrss.<your-domain>`)
       - traefik.http.routers.freshrss.entrypoints=websecure
       - traefik.http.routers.freshrss.tls.certresolver=myresolver
       - traefik.http.routers.freshrss.middlewares=authentik-auth@docker

@@ -24,14 +24,14 @@ services:
       - --entrypoints.web.http.redirections.entryPoint.to=websecure
       - --entrypoints.web.http.redirections.entryPoint.scheme=https
       - --certificatesresolvers.myresolver.acme.tlschallenge=true
-      - --certificatesresolvers.myresolver.acme.email=acme@example.com
+      - --certificatesresolvers.myresolver.acme.email=<acme-email>
       - --certificatesresolvers.myresolver.acme.storage=/letsencrypt/acme.json
     labels:
       - "traefik.enable=true"
       
       # 1. Dashboard Router (Protégé)
       # On ajoute explicitement PathPrefix pour éviter que Traefik ne se perde
-      - "traefik.http.routers.traefik-dash.rule=Host(`traefik.example.com`) && (PathPrefix(`/api`) || PathPrefix(`/dashboard`))"
+      - "traefik.http.routers.traefik-dash.rule=Host(`traefik.<your-domain>`) && (PathPrefix(`/api`) || PathPrefix(`/dashboard`))"
       - "traefik.http.routers.traefik-dash.service=api@internal"
       - "traefik.http.routers.traefik-dash.entrypoints=websecure"
       - "traefik.http.routers.traefik-dash.tls.certresolver=myresolver"
@@ -39,7 +39,7 @@ services:
 
       # 2. Router pour le Callback d'Authentik (CRUCIAL pour éviter le 404)
       # Ce routeur doit être séparé et NE PAS avoir le middleware authentik-auth
-      - "traefik.http.routers.traefik-outpost.rule=Host(`traefik.example.com`) && PathPrefix(`/outpost.goauthentik.io/`)"
+      - "traefik.http.routers.traefik-outpost.rule=Host(`traefik.<your-domain>`) && PathPrefix(`/outpost.goauthentik.io/`)"
       - "traefik.http.routers.traefik-outpost.service=api@internal"
       - "traefik.http.routers.traefik-outpost.entrypoints=websecure"
       - "traefik.http.routers.traefik-outpost.tls.certresolver=myresolver"

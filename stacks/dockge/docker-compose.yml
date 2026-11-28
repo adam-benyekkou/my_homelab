@@ -13,7 +13,7 @@ services:
       - proxy-network
     labels:
       - traefik.enable=true
-      - traefik.http.routers.dockge.rule=Host(`dockge.example.com`)
+      - traefik.http.routers.dockge.rule=Host(`dockge.<your-domain>`)
       - traefik.http.routers.dockge.entrypoints=websecure
       - traefik.http.routers.dockge.tls.certresolver=myresolver
       - traefik.http.routers.dockge.middlewares=authentik-auth@docker

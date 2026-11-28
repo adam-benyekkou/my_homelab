@@ -11,7 +11,7 @@ services:
       - proxy-network
     labels:
       - traefik.enable=true
-      - traefik.http.routers.homarr.rule=Host(`homepage.example.com`)
+      - traefik.http.routers.homarr.rule=Host(`homepage.<your-domain>`)
       - traefik.http.routers.homarr.entrypoints=websecure
       - traefik.http.routers.homarr.tls.certresolver=myresolver
       - traefik.docker.network=proxy-network

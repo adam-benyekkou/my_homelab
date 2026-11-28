@@ -10,7 +10,7 @@ services:
       - mobility_data:/home/mambauser/.mobility
     labels:
       - "traefik.enable=true"
-      - "traefik.http.routers.mobility.rule=Host(`mobility.example.com`)"
+      - "traefik.http.routers.mobility.rule=Host(`mobility.<your-domain>`)"
       - "traefik.http.routers.mobility.entrypoints=websecure"
       - "traefik.http.routers.mobility.tls.certresolver=myresolver"
       - "traefik.http.services.mobility.loadbalancer.server.port=8050"

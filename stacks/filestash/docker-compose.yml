@@ -5,7 +5,7 @@ services:
     user: "0:0"
     restart: always
     environment:
-      - APPLICATION_URL=https://filestash.example.com
+      - APPLICATION_URL=https://filestash.<your-domain>
     volumes:
       - /root:/data/root_home
       - /opt/infrastructure:/data/infrastructure
@@ -14,7 +14,7 @@ services:
       - proxy-network
     labels:
       - "traefik.enable=true"
-      - "traefik.http.routers.filestash.rule=Host(`filestash.example.com`)"
+      - "traefik.http.routers.filestash.rule=Host(`filestash.<your-domain>`)"
       - "traefik.http.routers.filestash.entrypoints=websecure"
       - "traefik.http.routers.filestash.tls.certresolver=myresolver"
       - "traefik.http.routers.filestash.middlewares=authentik-auth@docker"

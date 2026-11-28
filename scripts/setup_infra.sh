@@ -33,7 +33,7 @@ chmod -R 755 $BASE_DIR
 if [ ! -f "$BASE_DIR/.env" ]; then
     cat <<EOF > "$BASE_DIR/.env"
 # GLOBAL INFRASTRUCTURE VARIABLES
-DOMAIN=example.com
+DOMAIN=<your-domain>
 EMAIL=your-email@example.com
 TZ=Europe/Paris
 INFRA_PATH=$BASE_DIR

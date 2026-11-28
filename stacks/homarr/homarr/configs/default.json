@@ -54,7 +54,7 @@
     {
       "id": "9f0cd6c4-dbb3-49f6-90a5-05b11fdf0ed1",
       "name": "My blog",
-      "url": "https://example.com/wp-admin",
+      "url": "https://<your-domain>/wp-admin",
       "appearance": {
         "iconUrl": "https://cdn.jsdelivr.net/gh/walkxcode/dashboard-icons/svg/wordpress.svg",
         "appNameStatus": "normal",
@@ -75,7 +75,7 @@
       },
       "behaviour": {
         "isOpeningNewTab": true,
-        "externalUrl": "https://example.com/wp-admin/"
+        "externalUrl": "https://<your-domain>/wp-admin/"
       },
       "area": {
         "type": "category",
@@ -103,7 +103,7 @@
     {
       "id": "1d66bed3-9e40-418c-832c-85c262e64084",
       "name": "Cloudflare",
-      "url": "https://dash.cloudflare.com/<cloudflare-account-id>/example.com",
+      "url": "https://dash.cloudflare.com/<cloudflare-account-id>/<your-domain>",
       "appearance": {
         "iconUrl": "https://cdn.jsdelivr.net/gh/walkxcode/dashboard-icons/svg/cloudflare.svg",
         "appNameStatus": "normal",
@@ -124,7 +124,7 @@
       },
       "behaviour": {
         "isOpeningNewTab": true,
-        "externalUrl": "https://dash.cloudflare.com/<cloudflare-account-id>/example.com"
+        "externalUrl": "https://dash.cloudflare.com/<cloudflare-account-id>/<your-domain>"
       },
       "area": {
         "type": "category",
@@ -152,7 +152,7 @@
     {
       "id": "3610eaf2-6160-4fca-b9ab-4df0e9400b44",
       "name": "Freshrss",
-      "url": "https://freshrss.example.com/i/?rid=696961f31ed0b",
+      "url": "https://freshrss.<your-domain>/i/",
       "appearance": {
         "iconUrl": "https://cdn.jsdelivr.net/gh/walkxcode/dashboard-icons/svg/freshrss.svg",
         "appNameStatus": "normal",
@@ -173,7 +173,7 @@
       },
       "behaviour": {
         "isOpeningNewTab": true,
-        "externalUrl": "https://freshrss.example.com/i/?rid=696961f31ed0b"
+        "externalUrl": "https://freshrss.<your-domain>/i/"
       },
       "area": {
         "type": "category",
@@ -201,7 +201,7 @@
     {
       "id": "579e34b3-cc84-406c-a074-db1871ff5d9c",
       "name": "Traefik",
-      "url": "https://traefik.example.com/dashboard",
+      "url": "https://traefik.<your-domain>/dashboard",
       "appearance": {
         "iconUrl": "https://cdn.jsdelivr.net/gh/walkxcode/dashboard-icons/svg/traefik.svg",
         "appNameStatus": "normal",
@@ -222,7 +222,7 @@
       },
       "behaviour": {
         "isOpeningNewTab": true,
-        "externalUrl": "https://traefik.example.com/dashboard/"
+        "externalUrl": "https://traefik.<your-domain>/dashboard/"
       },
       "area": {
         "type": "category",
@@ -250,7 +250,7 @@
     {
       "id": "bfd98c2c-4787-4e73-937b-65b4fa2d4f34",
       "name": "Code Server",
-      "url": "https://code.example.com/?folder=/root/stacks",
+      "url": "https://code.<your-domain>/?folder=/root/stacks",
       "appearance": {
         "iconUrl": "https://cdn.jsdelivr.net/gh/walkxcode/dashboard-icons/svg/vscode.svg",
         "appNameStatus": "normal",
@@ -271,7 +271,7 @@
       },
       "behaviour": {
         "isOpeningNewTab": true,
-        "externalUrl": "https://code.example.com/?folder=/root/stacks"
+        "externalUrl": "https://code.<your-domain>/?folder=/root/stacks"
       },
       "area": {
         "type": "category",
@@ -299,7 +299,7 @@
     {
       "id": "0fd17556-ba79-492a-8e23-8f936cfcec7b",
       "name": "FileStash Admin",
-      "url": "https://filestash.example.com/admin/storage",
+      "url": "https://filestash.<your-domain>/admin/storage",
       "appearance": {
         "iconUrl": "https://cdn.jsdelivr.net/gh/walkxcode/dashboard-icons/svg/filestash.svg",
         "appNameStatus": "normal",
@@ -320,7 +320,7 @@
       },
       "behaviour": {
         "isOpeningNewTab": true,
-        "externalUrl": "https://filestash.example.com/admin/storage"
+        "externalUrl": "https://filestash.<your-domain>/admin/storage"
       },
       "area": {
         "type": "category",
@@ -397,7 +397,7 @@
     {
       "id": "3b7e6ff5-6505-4391-95ff-1c7eea2a4845",
       "name": "Local File Storage",
-      "url": "https://filestash.example.com/files/data/my_root_folder",
+      "url": "https://filestash.<your-domain>/files/data/my_root_folder",
       "appearance": {
         "iconUrl": "https://cdn.jsdelivr.net/gh/walkxcode/dashboard-icons/svg/proton-drive.svg",
         "appNameStatus": "normal",
@@ -418,7 +418,7 @@
       },
       "behaviour": {
         "isOpeningNewTab": true,
-        "externalUrl": "https://filestash.example.com/files/data/my_root_folder/"
+        "externalUrl": "https://filestash.<your-domain>/files/data/my_root_folder/"
       },
       "area": {
         "type": "category",
@@ -446,7 +446,7 @@
     {
       "id": "bd800053-49f5-4c24-b7bc-0f824a0cdb06",
       "name": "Vault",
-      "url": "http://203.0.113.10:8210/ui/vault/dashboard",
+      "url": "http://<server-ip>:8210/ui/vault/dashboard",
       "appearance": {
         "iconUrl": "https://cdn.jsdelivr.net/gh/walkxcode/dashboard-icons/svg/vault.svg",
         "appNameStatus": "normal",
@@ -467,7 +467,7 @@
       },
       "behaviour": {
         "isOpeningNewTab": true,
-        "externalUrl": "http://203.0.113.10:8210/ui/vault/dashboard"
+        "externalUrl": "http://<server-ip>:8210/ui/vault/dashboard"
       },
       "area": {
         "type": "category",
@@ -495,7 +495,7 @@
     {
       "id": "361054fa-7918-4529-9a68-2f95a5cb9e60",
       "name": "n8n",
-      "url": "https://n8n.example.com",
+      "url": "https://n8n.<your-domain>",
       "appearance": {
         "iconUrl": "https://cdn.jsdelivr.net/gh/walkxcode/dashboard-icons/svg/n8n.svg",
         "appNameStatus": "normal",
@@ -516,7 +516,7 @@
       },
       "behaviour": {
         "isOpeningNewTab": true,
-        "externalUrl": "https://n8n.example.com/"
+        "externalUrl": "https://n8n.<your-domain>/"
       },
       "area": {
         "type": "category",
@@ -544,7 +544,7 @@
     {
       "id": "bd550b92-6262-4191-a2ea-5e333328bcc6",
       "name": "Grafana",
-      "url": "https://grafana.example.com",
+      "url": "https://grafana.<your-domain>",
       "appearance": {
         "iconUrl": "https://cdn.jsdelivr.net/gh/walkxcode/dashboard-icons/svg/grafana.svg",
         "appNameStatus": "normal",
@@ -565,7 +565,7 @@
       },
       "behaviour": {
         "isOpeningNewTab": true,
-        "externalUrl": "https://grafana.example.com/"
+        "externalUrl": "https://grafana.<your-domain>/"
       },
       "area": {
         "type": "category",
@@ -642,7 +642,7 @@
     {
       "id": "3ffb8a66-5c2b-42ac-a76e-13dcd5e109ab",
       "name": "Gitea",
-      "url": "https://gitea.example.com",
+      "url": "https://gitea.<your-domain>",
       "appearance": {
         "iconUrl": "https://cdn.jsdelivr.net/gh/walkxcode/dashboard-icons/svg/gitea.svg",
         "appNameStatus": "normal",
@@ -663,7 +663,7 @@
       },
       "behaviour": {
         "isOpeningNewTab": true,
-        "externalUrl": "https://gitea.example.com/"
+        "externalUrl": "https://gitea.<your-domain>/"
       },
       "area": {
         "type": "category",
@@ -691,7 +691,7 @@
     {
       "id": "1e4a134a-d734-4e35-8241-55d12d8782f3",
       "name": "Alert Manager",
-      "url": "https://alertmanager.example.com",
+      "url": "https://alertmanager.<your-domain>",
       "appearance": {
         "iconUrl": "https://cdn.jsdelivr.net/gh/walkxcode/dashboard-icons/svg/alertmanager.svg",
         "appNameStatus": "normal",
@@ -712,7 +712,7 @@
       },
       "behaviour": {
         "isOpeningNewTab": true,
-        "externalUrl": "https://alertmanager.example.com"
+        "externalUrl": "https://alertmanager.<your-domain>"
       },
       "area": {
         "type": "category",
@@ -740,7 +740,7 @@
     {
       "id": "2a2cc807-3c22-4a88-8e5b-5399c5efe62c",
       "name": "Dockge",
-      "url": "https://dockge.example.com",
+      "url": "https://dockge.<your-domain>",
       "appearance": {
         "iconUrl": "https://cdn.jsdelivr.net/gh/walkxcode/dashboard-icons/svg/dockge.svg",
         "appNameStatus": "normal",
@@ -761,7 +761,7 @@
       },
       "behaviour": {
         "isOpeningNewTab": true,
-        "externalUrl": "https://dockge.example.com"
+        "externalUrl": "https://dockge.<your-domain>"
       },
       "area": {
         "type": "category",
@@ -789,7 +789,7 @@
     {
       "id": "5b9c4147-c887-4b31-bea5-7c7e442ecb54",
       "name": "Portfolio",
-      "url": "https://portfolio.example.com",
+      "url": "https://portfolio.<your-domain>",
       "appearance": {
         "iconUrl": "https://cdn.jsdelivr.net/gh/walkxcode/dashboard-icons/svg/booklogr.svg",
         "appNameStatus": "normal",
@@ -810,7 +810,7 @@
       },
       "behaviour": {
         "isOpeningNewTab": true,
-        "externalUrl": "https://portfolio.example.com/"
+        "externalUrl": "https://portfolio.<your-domain>/"
       },
       "area": {
         "type": "category",
@@ -838,7 +838,7 @@
     {
       "id": "7f4bb4cb-cbb8-4399-847d-6680cbc02e6e",
       "name": "Uptime Kuma",
-      "url": "https://status.example.com/dashboard",
+      "url": "https://status.<your-domain>/dashboard",
       "appearance": {
         "iconUrl": "https://cdn.jsdelivr.net/gh/walkxcode/dashboard-icons/svg/uptime-kuma.svg",
         "appNameStatus": "normal",
@@ -859,7 +859,7 @@
       },
       "behaviour": {
         "isOpeningNewTab": true,
-        "externalUrl": "https://status.example.com/dashboard"
+        "externalUrl": "https://status.<your-domain>/dashboard"
       },
       "area": {
         "type": "category",
@@ -887,7 +887,7 @@
     {
       "id": "d8575156-2333-4bea-9e5e-1f65388732db",
       "name": "Authentik",
-      "url": "https://auth.example.com/if/admin/#/administration/overview",
+      "url": "https://auth.<your-domain>/if/admin/#/administration/overview",
       "appearance": {
         "iconUrl": "https://cdn.jsdelivr.net/gh/walkxcode/dashboard-icons/svg/authentik.svg",
         "appNameStatus": "normal",
@@ -908,7 +908,7 @@
       },
       "behaviour": {
         "isOpeningNewTab": true,
-        "externalUrl": "https://auth.example.com/if/admin/#/administration/overview"
+        "externalUrl": "https://auth.<your-domain>/if/admin/#/administration/overview"
       },
       "area": {
         "type": "category",

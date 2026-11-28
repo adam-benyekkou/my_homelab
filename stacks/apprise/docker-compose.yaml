@@ -9,7 +9,7 @@ services:
       - proxy-network
     labels:
       - traefik.enable=true
-      - traefik.http.routers.apprise.rule=Host(`apprise.example.com`)
+      - traefik.http.routers.apprise.rule=Host(`apprise.<your-domain>`)
       - traefik.http.routers.apprise.entrypoints=websecure
       - traefik.http.routers.apprise.tls.certresolver=myresolver
       - traefik.http.routers.apprise.middlewares=authentik-auth@docker

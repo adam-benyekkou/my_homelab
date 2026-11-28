@@ -17,7 +17,7 @@ services:
       - "traefik.enable=true"
       - "traefik.docker.network=proxy-network"
       # HTTPS Routing
-      - "traefik.http.routers.whisp.rule=Host(`whisp.example.com`)"
+      - "traefik.http.routers.whisp.rule=Host(`whisp.<your-domain>`)"
       - "traefik.http.routers.whisp.entrypoints=websecure"
       - "traefik.http.routers.whisp.tls.certresolver=myresolver"
       # Explicit Port

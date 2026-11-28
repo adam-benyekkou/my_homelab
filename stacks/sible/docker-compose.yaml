@@ -17,7 +17,7 @@ services:
       - proxy-network
     labels:
       - traefik.enable=true
-      - traefik.http.routers.sible.rule=Host(`sible.example.com`)
+      - traefik.http.routers.sible.rule=Host(`sible.<your-domain>`)
       - traefik.http.routers.sible.entrypoints=websecure
       - traefik.http.routers.sible.tls.certresolver=myresolver
       - traefik.http.services.sible.loadbalancer.server.port=${SIBLE_PORT}

@@ -5,7 +5,7 @@ services:
     restart: unless-stopped
     command: server
     ports:
-      - 8210:8210
+      - 127.0.0.1:8210:8210
     environment:
       VAULT_ADDR: http://0.0.0.0:8210
       VAULT_UI: "true"
