@@ -42,6 +42,10 @@
 **/certs/
 **/letsencrypt/
 
+# code-server runtime state: config.yaml carries a password hash and is
+# generated on the host, never versioned. Shell rc files stay tracked as reference.
+stacks/code-server/config/
+
 # Deployment Secrets (Vault, Ansible, Cloud)
 .vault_pass
 *.vult
@@ -75,6 +79,9 @@ pidfile
 *.tmp
 *.swp
 .DS_Store
+
+# Local tooling artifacts (machine-specific paths, hashes, run timestamps)
+.slim/
 
 # ==========================================
 # 5. DEVELOPMENT (NODE / ANGULAR / IDE)
