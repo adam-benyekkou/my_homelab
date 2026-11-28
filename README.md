@@ -2,7 +2,8 @@
 
 A single-node, self-hosted platform running ~30 containers on one Hetzner Cloud VPS.
 Everything here is reproducible from Git: declarative stacks, Ansible roles, Terraform for the
-host, CI linting, and an encrypted off-site backup pipeline.
+host, CI linting. The one exception is the live backup job described in §7 — it runs from
+`~/.hermes/backup/` on the host and is not versioned here.
 
 The goal is not "a VPS with Docker on it" but a small production-shaped platform: one ingress
 point, central SSO, no service published directly to the internet, bounded logs, bounded disk,
@@ -24,7 +25,7 @@ through the same pipeline a team would use.
 | Provider / location | Hetzner Cloud, `nbg1` (Nuremberg) |
 | Compute | 8 vCPU, 16 GB RAM, 75 GB SSD |
 | OS | Debian 13 (trixie), kernel 6.12 |
-| Container runtime | Docker Engine 29.x + Compose v2 |
+| Container runtime | Docker Engine 29.x + Compose v5.0.2 (`docker compose version`) |
 | Orchestration | Docker Compose, one directory per stack |
 | Ingress | Traefik v2.11 (HTTP→HTTPS redirect, ACME TLS-ALPN) |
 | Identity | Authentik 2024.12 (forward-auth on Traefik) |
@@ -38,8 +39,9 @@ through the same pipeline a team would use.
 
 ## 2. Architecture
 
-Only three ports are reachable from the internet: **22** (SSH), **80** and **443** (Traefik).
-Everything else is either on an internal Docker network or bound to `127.0.0.1`.
+Only four ports are reachable from the internet: **22** (SSH), **80** and **443** (Traefik) and
+**2222** (Gitea SSH). Everything else is either on an internal Docker network or bound to
+`127.0.0.1`.
 
 ```mermaid
 flowchart TD
@@ -80,7 +82,8 @@ flowchart TD
     NE --> PROM
     PROM --> AM
     PT --> LOKI
-    AM -->|"Telegram alerts"| TG["On-call channel"]```
+    AM -->|"Telegram alerts"| TG["On-call channel"]
+```
 
 The proxy layer is deliberately dumb: Traefik discovers routers from container labels
 (`providers.docker.exposedbydefault=false`), so a stack is routed by declaring labels, not by
@@ -123,7 +126,7 @@ outside the host except SSH, 80 and 443.
 | SearXNG | Meta search engine | `searxng/searxng` | 8080 (host 8888) | loopback only |
 | Portfolio | Angular site behind nginx | `ghcr.io/<your-gh-org>/my-portfolio` | 80 | public |
 | Mobility demo | Flask app | `ghcr.io/<your-gh-org>/mobility-arep-internship` | 8050 | public |
-| Dredge demo | FastAPI demo | `ghcr.io/<your-gh-org>/dredge-demo` | 8000 | public |
+| Dredge demo | FastAPI demo | `ghcr.io/<your-gh-org>/dredge-demo` | 8000 | public (see §10) |
 
 Health of the whole node is visible on Uptime Kuma; metrics and alerts stay internal by design,
 so the monitoring plane cannot be used as a foothold.
@@ -155,7 +158,6 @@ so the monitoring plane cannot be used as a foothold.
     ├── blog/                  # WordPress + MariaDB
     ├── code-server/           # remote IDE (defined, not deployed)
     ├── dockge/
-    ├── dredge-demo/
     ├── filestash/
     ├── freshrss/
     ├── gitea/
@@ -252,7 +254,8 @@ flowchart LR
     RESTIC --> B2["Backblaze B2 - encrypted repository"]
     RESTIC --> FORGET["restic forget --keep-last 7 --prune"]
     WATCH["cron 08:00 - check_age.sh"] -->|"no snapshot newer than 36 h"| TG["Telegram alert"]
-    B2 -.->|"restic snapshots"| WATCH```
+    B2 -.->|"restic snapshots"| WATCH
+```
 
 **What is backed up**
 
@@ -267,6 +270,14 @@ flowchart LR
 
 **Retention** — `--keep-last 7` grouped by tag: at most 7 daily snapshots, older ones pruned in
 the same run. Logs older than 30 days are purged; run logs are kept.
+
+**Where the scripts live** — the `backup.sh` / `check_age.sh` pair referenced above is not in
+this repository: it runs from `~/.hermes/backup/` on the host, wired into root cron at 03:30 and
+08:00. What is committed is `ansible/playbooks/backup-restic.yml` and
+`ansible/roles/backup/templates/backup-homelab.sh.j2`, which are a **legacy stub** (it only
+tars `/home/<user>/homelab` with a weekly/monthly retention) and do **not** implement the
+SQLite-dump / volume-archive pipeline described here. Treat §7 as documentation of the live
+host job, not as something `git clone && ansible-playbook` reproduces.
 
 **Failure handling** — `check_age.sh` runs at 08:00 and raises a Telegram alert if the newest
 snapshot is older than 36 h, if the repository is unreadable, or if restic errors. It is
@@ -324,9 +335,14 @@ An audit that only lists successes is useless, so:
 - **code-server, Apprise and Greenroots are defined but not deployed.** Their stacks are kept
   for reference; no container is running.
 - **The Watchtower Ansible role is legacy.** No Watchtower container runs; images are updated
-  manually through Dockge.
+  manually through Dockge. Leftover `com.centurylinklabs.watchtower.enable=true` labels are inert
+  (removed from `uptime-kuma`, still present in `blog`).
 - **Debian 13, not 12.** Terraform still requests `debian-12` for rebuilds, which no longer
   matches the running host. Left untouched here because it changes provisioning behaviour.
+- **README hardware figures do not match Terraform.** §1 advertises 8 vCPU / 16 GB, while
+  `terraform/variables.tf` declares `cx32` (4 vCPU / 8 GB / 80 GB disk on Hetzner). Either the
+  host was resized after provisioning and Terraform was never updated, or §1 overstates the
+  machine — treat Terraform as the source of truth until a resize is reconciled.
 - **SearXNG is unmanaged.** It runs outside Compose (`docker run`, loopback only) and is
   therefore not reproducible from this repository.
 
@@ -339,6 +355,7 @@ Running on the host but absent from `stacks/`, listed for completeness rather th
 | Workload | Notes |
 | :--- | :--- |
 | SearXNG | Started outside Compose, loopback binding, no Traefik router |
+| `dredge-demo` | FastAPI demo running on the host; its Compose file is not in `stacks/` yet |
 | `sible-demo` | Staging variant of Sible with its own compose file, no public router |
 | Private assistant stack | Personal service on `proxy-network` behind an Authentik outpost; intentionally not published |
 
