@@ -144,7 +144,7 @@ so the monitoring plane cannot be used as a foothold.
 ├── requirements.yml           # Ansible Galaxy collections
 ├── .env.example               # placeholder template for stack env files
 ├── .github/workflows/         # CI: lint-docker, lint-iac, lint-scripts, security
-├── terraform/                 # Hetzner server + SSH key (state is never committed)
+├── terraform/                 # Hetzner server, import-first (state is never committed)
 ├── ansible/
 │   ├── inventory/             # group_vars / host_vars (vault-encrypted when sensitive)
 │   ├── playbooks/             # bootstrap, system, apps, maintenance, backup-restic, site
@@ -337,12 +337,10 @@ An audit that only lists successes is useless, so:
 - **The Watchtower Ansible role is legacy.** No Watchtower container runs; images are updated
   manually through Dockge. Leftover `com.centurylinklabs.watchtower.enable=true` labels are inert
   (removed from `uptime-kuma`, still present in `blog`).
-- **Debian 13, not 12.** Terraform still requests `debian-12` for rebuilds, which no longer
-  matches the running host. Left untouched here because it changes provisioning behaviour.
-- **README hardware figures do not match Terraform.** §1 advertises 8 vCPU / 16 GB, while
-  `terraform/variables.tf` declares `cx32` (4 vCPU / 8 GB / 80 GB disk on Hetzner). Either the
-  host was resized after provisioning and Terraform was never updated, or §1 overstates the
-  machine — treat Terraform as the source of truth until a resize is reconciled.
+- **Terraform is import-first.** `terraform/` describes the existing server (`cavydevautomate`,
+  `cpx42`, `debian-13`, `nbg1`) and attaches it through an `import` block; it must never
+  recreate the host. Delete and rebuild protection default to on, and the Hetzner firewall is
+  optional (`enable_firewall = false`, ports set by `allowed_inbound_tcp`).
 - **SearXNG is unmanaged.** It runs outside Compose (`docker run`, loopback only) and is
   therefore not reproducible from this repository.
 

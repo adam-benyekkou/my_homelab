@@ -1,9 +1,9 @@
 output "server_ip" {
-  value       = hcloud_server.cavy-vps.ipv4_address
-  description = "Server public IP"
+  description = "IPv4 publique du serveur"
+  value       = hcloud_server.vps.ipv4_address
 }
 
 output "server_status" {
-  value       = hcloud_server.cavy-vps.status
-  description = "Current server state"
+  description = "Statut du serveur"
+  value       = hcloud_server.vps.status
 }
