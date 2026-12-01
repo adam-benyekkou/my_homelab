@@ -31,7 +31,7 @@ spec:
   project: default
   source:
     repoURL: https://github.com/adam-benyekkou/my_homelab.git
-    targetRevision: k3s-migration
+    targetRevision: main
     path: k8s/system/argocd/route
   destination:
     server: https://kubernetes.default.svc
