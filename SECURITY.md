@@ -9,7 +9,7 @@ Layer by layer, from the outside in.
 
 ## 1. Perimeter
 
-- **UFW** — default deny inbound. Open: `22` (SSH), `80`, `443` (Traefik), `2222` (Gitea SSH).
+- **UFW** — default deny inbound. Open: `22` (SSH), `80`, `443` (Traefik).
 - **Fail2ban** — SSH brute-force protection with automatic bans.
 - **SSH** — key-only authentication, password login disabled, root login disabled.
 - **Unattended upgrades** — security patches installed daily without manual intervention.
@@ -28,7 +28,7 @@ SearXNG) bind to `127.0.0.1` and are reached over an SSH tunnel, or not at all.
   Dockge, Grafana, Homarr, FreshRSS, Filestash. Enforcement happens at the proxy via a
   forward-auth middleware, not inside each application, so a misconfigured app cannot opt itself
   out of authentication.
-- **Public by intention** — blog, status page, Gitea, Sible, Whisp and the project demos are
+- **Public by intention** — blog, status page, Sible, Whisp and the project demos are
   exposed without SSO. Each is a deliberate router; the list is reviewed quarterly.
 - **TLS** — ACME TLS-ALPN-01 per router, auto-renewed, keys stored in a git-ignored `acme.json`.
 

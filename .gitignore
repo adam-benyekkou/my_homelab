@@ -17,11 +17,6 @@
 **/logs/
 **/vault/file/
 
-# App-specific data (Gitea)
-**/gitea/gitea/
-**/gitea/git/
-**/gitea/ssh/
-
 # ==========================================
 # 2. SECURITY & SECRETS (CRITICAL)
 # ==========================================
