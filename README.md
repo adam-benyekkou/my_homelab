@@ -147,10 +147,9 @@ so the monitoring plane cannot be used as a foothold.
 ├── terraform/                 # Hetzner server, import-first (state is never committed)
 ├── ansible/
 │   ├── inventory/             # group_vars / host_vars (vault-encrypted when sensitive)
-│   ├── playbooks/             # bootstrap, system, apps, maintenance, backup-restic, site
-│   └── roles/                 # apps, backup, docker-runtime, edge-proxy, maintenance,
-│                              # observability, security-hardening, system-essentials,
-│                              # vault-secrets, watchtower
+│   ├── playbooks/             # site, system, maintenance, bootstrap, welcome
+│   └── roles/                 # docker-runtime, maintenance, security-hardening,
+│                              # system-essentials, vault-secrets
 ├── scripts/                   # setup_infra.sh (stack skeleton), get-docker.sh
 └── stacks/                    # one directory per Compose stack
     ├── apprise/               # notification API (drained)
@@ -172,6 +171,41 @@ so the monitoring plane cannot be used as a foothold.
     ├── uptime-kuma/
     ├── vault/
     └── whisp/
+```
+
+### Ansible — périmètre réel
+
+The playbooks describe the **host**, not the workloads. `playbooks/site.yml` chains
+`system.yml` (roles `system-essentials`, `security-hardening`, `docker-runtime`, `maintenance`)
+and `maintenance.yml` (dist-upgrade + reboot if flagged — schedule it). It never deploys a
+stack: everything that runs in a container is owned by `stacks/` and `docker compose`.
+
+What Ansible actually manages today:
+
+| Area | File written by Ansible |
+| :--- | :--- |
+| SSH posture | `/etc/ssh/sshd_config.d/10-hardening.conf` (password auth **kept** by choice, `PermitRootLogin no`, MaxAuthTries 3, LoginGraceTime 20, MaxStartups 10:30:60, PerSourceMaxStartups 3, PerSourceNetBlockSize 32:64) |
+| Firewall | ufw default deny + 22/80/81/443, plus 9120/9119 restricted to `172.22.0.0/16` |
+| fail2ban | `/etc/fail2ban/jail.local` (systemd backend, nftables, recidive 1w, bantime.increment) |
+| journald | `/etc/systemd/journald.conf.d/99-hermes-cap.conf` (500M / 200M / 50M per file) |
+| Docker | `/etc/docker/daemon.json` (50m × 3), `/etc/cron.d/docker-prune` |
+
+What lives **outside** Ansible, deliberately:
+
+- **Hermes crons** — `cleanup-caches` daily 04:30, `cleanup-docker` Sunday 04:45 (both
+  `no_agent`), plus a daily `builder prune --max-used-space 8GB` at 04:15. Not modelled in
+  Ansible; do not duplicate them in `roles/maintenance`.
+- **Compose stacks** — `stacks/*/docker-compose.yml` is the source of truth for every
+  container, including Traefik and Authentik. The former `edge-proxy`, `observability`,
+  `watchtower` and `backup` roles were removed because they duplicated (or contradicted) it.
+- **cloud-init** — `50-cloud-init.conf` keeps `PasswordAuthentication yes`; it is not managed
+  here and must not be fought with a line in `sshd_config`.
+- **Backups** — `backup-b2.sh` via root crontab at 04:00, not a playbook.
+
+Check without touching anything:
+
+```bash
+ansible-playbook playbooks/site.yml --check --diff
 ```
 
 ### Stack conventions

@@ -1,0 +1,18 @@
+# Managed by Ansible — role security-hardening. Ne pas éditer à la main.
+#
+# Ordre de lecture sshd : 00-* puis 10-* puis 50-cloud-init.conf.
+# OpenSSH ne retient que la PREMIÈRE valeur rencontrée pour une directive :
+# ce fichier (préfixe 10-) gagne donc sur 50-cloud-init.conf, qui n'est pas
+# géré ici et reste cohérent avec la posture choisie.
+#
+# Posture : authentification par mot de passe CONSERVÉE (choix d'Adam),
+# root interdit, et limitation de débit comme rempart réel.
+
+PasswordAuthentication {{ ssh_password_authentication }}
+PermitRootLogin {{ ssh_permit_root_login }}
+
+MaxAuthTries {{ ssh_max_auth_tries }}
+LoginGraceTime {{ ssh_login_grace_time }}
+MaxStartups {{ ssh_max_startups }}
+PerSourceMaxStartups {{ ssh_per_source_max_startups }}
+PerSourceNetBlockSize {{ ssh_per_source_net_block_size }}

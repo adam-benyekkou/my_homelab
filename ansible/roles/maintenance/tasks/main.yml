@@ -2,50 +2,24 @@
 ---
 # tasks file for roles/maintenance
 #
-# Mirrors the policy actually applied on the host. The previous version ran
-# `docker system prune -af --volumes` weekly, which deletes every unused image
-# AND every named volume of stopped stacks. A named volume is data, not garbage:
-# volume cleanup is a deliberate manual operation, never a cron job.
+# Source de vérité du prune Docker = /etc/cron.d/docker-prune (fichier
+# /etc/cron.d, PAS le crontab root). Le contenu ci-dessous est le miroir exact
+# du fichier live, si bien qu'un run du rôle est un no-op.
+#
+# Ce que le rôle ne gère PAS, volontairement (mécanismes Hermes, hors Ansible) :
+#   - cleanup-caches         quotidien 04:30  (job Hermes no_agent)
+#   - cleanup-docker         dimanche 04:45   (job Hermes no_agent)
+#   - builder prune          quotidien 04:15  (Hermes, --max-used-space 8GB)
+# Les deux mécanismes coexistent : ne pas les dupliquer ici.
+#
+# Le vacuum journald a été retiré : journald est plafonné par le drop-in
+# 99-hermes-cap.conf (role security-hardening), pas par une cron.
 
-- name: Weekly prune of dangling images only
-  ansible.builtin.cron:
-    name: "docker_image_prune"
-    weekday: "0"
-    hour: "4"
-    minute: "15"
-    job: "/usr/bin/docker image prune -f >> /var/log/docker-prune.log 2>&1"
-
-- name: Weekly prune of containers stopped for more than 24h
-  ansible.builtin.cron:
-    name: "docker_container_prune"
-    weekday: "0"
-    hour: "4"
-    minute: "25"
-    job: "/usr/bin/docker container prune -f --filter until=24h >> /var/log/docker-prune.log 2>&1"
-
-- name: Weekly prune of build cache older than 7 days
-  ansible.builtin.cron:
-    name: "docker_builder_prune"
-    weekday: "0"
-    hour: "4"
-    minute: "35"
-    job: "/usr/bin/docker builder prune -f --filter until=168h >> /var/log/docker-prune.log 2>&1"
-
-- name: Weekly APT housekeeping
-  ansible.builtin.cron:
-    name: "apt_cleanup"
-    weekday: "0"
-    hour: "4"
-    minute: "45"
-    job: "apt-get autoremove -y && apt-get autoclean -y"
-
-- name: Weekly journal vacuum (7 days)
-  ansible.builtin.cron:
-    name: "journald_cleanup"
-    weekday: "0"
-    hour: "5"
-    minute: "0"
-    job: "/usr/bin/journalctl --vacuum-time=7d"
-
-# Retention is enforced by the backup script itself (restic forget --keep-last 7
-# --prune in the same run as the backup), so no separate prune job is scheduled.
+- name: Ensure the cron.d drop-in is installed (Docker prune)
+  ansible.builtin.template:
+    src: cron.d-docker-prune.j2
+    dest: /etc/cron.d/docker-prune
+    owner: root
+    group: root
+    mode: "0644"
+    backup: true

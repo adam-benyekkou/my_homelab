@@ -1,7 +1,0 @@
----
-# apps.yml
-- name: Déploiement des applications
-  hosts: all
-  become: true
-  roles:
-    - apps

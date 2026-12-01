@@ -1,9 +1,44 @@
 # SPDX-License-Identifier: MIT-0
 ---
 # defaults file for roles/security-hardening
+#
+# Valeurs alignées sur l'état RÉEL mesuré le 2026-12-01 (voir
+# .hermes/cache/scratch/audit-ansible-2026-12-01.md).
 
-# Ports to allow in the firewall
+# Ports ouverts à tout le monde (tcp).
+# 81 est conservé pour rester iso-live : aucun processus n'écoute dessus
+# aujourd'hui (héritage d'une ancienne stack) — voir le README.
 ufw_allowed_ports:
   - "22"   # SSH
-  - "80"   # HTTP
-  - "443"  # HTTPS
+  - "80"   # HTTP (Traefik)
+  - "81"   # legacy, aucun listener (documenté, non supprimé sans validation d'Adam)
+  - "443"  # HTTPS (Traefik)
+
+# Règles restreintes à un réseau source (ports internes Hermes).
+ufw_restricted_ports:
+  - port: "9120"
+    from_ip: "172.22.0.0/16"
+    comment: "hermes webapp"
+  - port: "9119"
+    from_ip: "172.22.0.0/16"
+    comment: "natalya-carrier socat -> hermes gateway"
+
+# --- SSH ---------------------------------------------------------------------
+# Posture CHOISIE par Adam : l'authentification par mot de passe reste offerte.
+# Le rempart réel est le rate limiting ci-dessous, pas la désactivation de
+# PasswordAuthentication (cloud-init la réimpose de toute façon).
+ssh_password_authentication: "yes"
+ssh_permit_root_login: "no"
+ssh_max_auth_tries: 3
+ssh_login_grace_time: 20
+ssh_max_startups: "10:30:60"
+ssh_per_source_max_startups: 3
+ssh_per_source_net_block_size: "32:64"
+
+# --- fail2ban ----------------------------------------------------------------
+fail2ban_ignoreip: "127.0.0.1/8 ::1 90.26.51.182"
+
+# --- journald ----------------------------------------------------------------
+journald_system_max_use: "500M"
+journald_runtime_max_use: "200M"
+journald_system_max_file_size: "50M"

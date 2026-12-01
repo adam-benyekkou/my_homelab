@@ -115,3 +115,32 @@ reversible.
 | Monthly | `restic check`, review open Dependabot PRs, clear leftover `*.bak-*` files in stacks |
 | Quarterly | Restore drill into a scratch directory; review public routers vs. SSO routers |
 | On change | Update this file and the README inventory in the same commit |
+
+---
+
+## 7. Ansible — périmètre réel
+
+Ansible manages the **host configuration only**. `ansible/playbooks/site.yml` runs `system.yml`
+(`system-essentials`, `security-hardening`, `docker-runtime`, `maintenance`) then
+`maintenance.yml` (dist-upgrade + conditional reboot — plan a window). No stack is deployed by
+Ansible: `stacks/*/docker-compose.yml` remains the source of truth for containers.
+
+| Managed by Ansible | Written to |
+| :--- | :--- |
+| SSH posture (password auth kept by choice, root denied, rate limiting) | `/etc/ssh/sshd_config.d/10-hardening.conf` |
+| Firewall allow-list | ufw: 22/80/81/443 + 9120/9119 from `172.22.0.0/16` |
+| fail2ban | `/etc/fail2ban/jail.local` |
+| journald ceiling | `/etc/systemd/journald.conf.d/99-hermes-cap.conf` |
+| Docker log rotation | `/etc/docker/daemon.json` (50m × 3) |
+| Docker prune schedule | `/etc/cron.d/docker-prune` |
+
+Deliberately **outside** Ansible:
+
+- Hermes cron jobs — `cleanup-caches` daily 04:30, `cleanup-docker` Sunday 04:45 (`no_agent`),
+  daily `builder prune --max-used-space 8GB` at 04:15. Not duplicated in `roles/maintenance`.
+- Compose stacks, `cloud-init` (`50-cloud-init.conf`), and `backup-b2.sh` (root crontab 04:00).
+
+Consequence for §1 and §2 above: the live `/etc/cron.d/docker-prune` contains **only** the three
+Docker prune lines (04:15 / 04:25 / 04:35). The weekly `apt-get autoremove` and the
+`journalctl --vacuum-time=7d` rows no longer exist on the host — journald is bounded by the
+drop-in, and the package cache is handled by `unattended-upgrades` + `maintenance.yml`.

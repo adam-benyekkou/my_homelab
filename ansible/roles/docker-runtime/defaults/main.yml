@@ -2,5 +2,12 @@
 ---
 # defaults file for roles/docker-runtime
 
-# The user that will manage Docker containers (usually the one connecting via SSH)
-docker_admin_user: "{{ ansible_user }}"
+# The user that will manage Docker containers.
+# `ansible_user` is not set by the local connection of this inventory, hence
+# the fallback to the host's admin account.
+docker_admin_user: "{{ ansible_user | default('cavydev') }}"
+
+# Rotation des logs du daemon. Valeurs alignées sur le live (/etc/docker/daemon.json)
+# mesuré le 2026-12-01 : un run du rôle devient donc no-op sur ce fichier.
+docker_log_max_size: "50m"
+docker_log_max_file: "3"

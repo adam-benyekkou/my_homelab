@@ -1,7 +1,14 @@
 ---
-# site.yml
+# site.yml — périmètre réel des playbooks (voir README § Ansible)
+#
+# Couvre UNIQUEMENT l'état système du serveur. Ne déploie aucune stack :
+# les conteneurs vivent dans /opt/infrastructure/stacks (docker compose).
+#
+# ATTENTION : maintenance.yml fait un `apt upgrade dist` et redémarre la
+# machine si /var/run/reboot-required existe. Ne pas lancer ce playbook sur
+# une fenêtre non planifiée.
 - name: System Configuration
   import_playbook: system.yml
-# - import_playbook: infrastructure.yml # Missing file?
-- name: Application Deployment
-  import_playbook: apps.yml
+
+- name: Routine Maintenance
+  import_playbook: maintenance.yml

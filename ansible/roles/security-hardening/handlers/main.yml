@@ -2,12 +2,20 @@
 ---
 # handlers file for roles/security-hardening
 
-- name: Restart SSH
+# reload et JAMAIS restart : un restart coupe les sessions SSH en cours.
+- name: Reload SSH
   ansible.builtin.service:
     name: ssh
-    state: restarted
+    state: reloaded
 
 - name: Restart Fail2ban
   ansible.builtin.service:
     name: fail2ban
+    state: restarted
+
+# journald ne connaît pas de reload : un restart relit les drop-ins sans
+# perdre les entrées déjà écrites sur disque.
+- name: Restart systemd-journald
+  ansible.builtin.service:
+    name: systemd-journald
     state: restarted

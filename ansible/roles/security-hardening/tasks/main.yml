@@ -1,6 +1,10 @@
 # SPDX-License-Identifier: MIT-0
 ---
 # tasks file for roles/security-hardening
+#
+# Périmètre aligné sur l'état réel du serveur (audit 2026-12-01).
+# Aucune directive n'est écrite dans /etc/ssh/sshd_config directement :
+# tout passe par des drop-ins, dont 50-cloud-init.conf qui n'est PAS géré ici.
 
 - name: Install UFW and Fail2ban
   ansible.builtin.apt:
@@ -23,29 +27,77 @@
     proto: tcp
   loop: "{{ ufw_allowed_ports }}"
 
+- name: Configure UFW - Allow ports restricted to an internal network
+  community.general.ufw:
+    rule: allow
+    port: "{{ item.port }}"
+    proto: tcp
+    from_ip: "{{ item.from_ip }}"
+    comment: "{{ item.comment | default(omit) }}"
+  loop: "{{ ufw_restricted_ports }}"
+  loop_control:
+    label: "{{ item.port }} from {{ item.from_ip }}"
+
 - name: Enable UFW
   community.general.ufw:
     state: enabled
 
-# --- SSH Configuration ---
+# 5678 (n8n, stack supprimée le 2026-11-30) est encore ouvert dans le live mais
+# plus aucun processus n'écoute. La fermeture est volontairement laissée à un
+# apply validé par Adam : une règle ufw se supprime, pas se rejouer.
+#
+# - name: Configure UFW - Remove legacy n8n port 5678
+#   community.general.ufw:
+#     rule: allow
+#     port: "5678"
+#     proto: tcp
+#     delete: true
 
-- name: SSH - Disable password authentication
-  ansible.builtin.lineinfile:
-    path: /etc/ssh/sshd_config
-    regexp: '^#?PasswordAuthentication'
-    line: 'PasswordAuthentication no'
-    validate: /usr/sbin/sshd -t -f %s
-  notify: Restart SSH
+# --- SSH Configuration (drop-ins uniquement) ---
 
-- name: SSH - Disable direct root login
-  ansible.builtin.lineinfile:
-    path: /etc/ssh/sshd_config
-    regexp: '^#?PermitRootLogin'
-    line: 'PermitRootLogin no'
+# 10- passe avant 50-cloud-init.conf : la première valeur lue gagne.
+- name: SSH - Deploy the versioned hardening drop-in
+  ansible.builtin.template:
+    src: 10-hardening.conf.j2
+    dest: /etc/ssh/sshd_config.d/10-hardening.conf
+    owner: root
+    group: root
+    mode: "0644"
+    backup: true
     validate: /usr/sbin/sshd -t -f %s
-  notify: Restart SSH
+  notify: Reload SSH
+
+# --- journald quotas ---
+
+- name: journald - Ensure the drop-in directory exists
+  ansible.builtin.file:
+    path: /etc/systemd/journald.conf.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: journald - Cap disk usage
+  ansible.builtin.template:
+    src: 99-hermes-cap.conf.j2
+    dest: /etc/systemd/journald.conf.d/99-hermes-cap.conf
+    owner: root
+    group: root
+    mode: "0644"
+    backup: true
+  notify: Restart systemd-journald
 
 # --- Fail2ban Configuration ---
+
+- name: Fail2ban - Deploy jail.local
+  ansible.builtin.template:
+    src: jail.local.j2
+    dest: /etc/fail2ban/jail.local
+    owner: root
+    group: root
+    mode: "0644"
+    backup: true
+  notify: Restart Fail2ban
 
 - name: Start and enable Fail2ban
   ansible.builtin.service:

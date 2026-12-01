@@ -1,4 +1,7 @@
 ---
+# bootstrap.yml — première passe sur une machine neuve.
+# Ne fait pas partie de site.yml : il crée l'utilisateur admin et ne doit
+# pas être rejoué à l'aveugle sur une machine en production.
 - name: Bootstrap New Server
   hosts: all
   become: true
@@ -17,7 +20,3 @@
       vars:
         # Enable root lock only after user is created and tested!
         lock_root: false
-
-    - name: Import Security Hardening (Redundant?)
-      ansible.builtin.import_role:
-        name: security-hardening

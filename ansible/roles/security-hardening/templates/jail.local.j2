@@ -1,0 +1,36 @@
+[DEFAULT]
+# systemd est obligatoire ici : pas de /var/log/auth.log (rsyslog non installé/arrêté)
+backend   = systemd
+banaction = nftables
+banaction_allports = nftables[type=allports]
+
+# 90.26.51.182 remplacé à l'écriture par l'IP publique d'admin.
+ignoreip  = {{ fail2ban_ignoreip }}
+
+bantime   = 1h
+findtime  = 10m
+maxretry  = 4
+
+# Récidivistes : chaque nouveau ban multiplie la durée (1h, 2h, 4h, …)
+bantime.increment = true
+bantime.factor    = 2
+bantime.maxtime   = 4w
+
+[sshd]
+enabled      = true
+mode         = aggressive
+port         = ssh
+backend      = systemd
+journalmatch = _SYSTEMD_UNIT=ssh.service + _COMM=sshd + _COMM=sshd-session
+maxretry     = 4
+findtime     = 10m
+bantime      = 1h
+
+[recidive]
+enabled      = true
+backend      = systemd
+journalmatch = _SYSTEMD_UNIT=fail2ban.service
+banaction    = nftables[type=allports]
+bantime      = 1w
+findtime     = 1d
+maxretry     = 3

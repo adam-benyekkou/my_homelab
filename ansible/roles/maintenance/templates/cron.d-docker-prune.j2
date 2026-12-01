@@ -1,0 +1,34 @@
+# Managed by Ansible — role maintenance. Ne pas éditer à la main.
+#
+# Remplace la ligne root « docker system prune -af --volumes » (dangereuse :
+# -a supprime toutes les images inutilisées, --volumes supprime les volumes
+# nommés des stacks arrêtées — 1,35 Go de données réelles).
+#
+# RÈGLE ABSOLUE : aucun --volumes ici, ni -a sur les images. Jamais.
+# Un volume nommé contient des données ; l'absence de conteneur ne prouve
+# pas qu'il est inutile. Le nettoyage des volumes est MANUEL.
+
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+MAILTO=""
+
+# --- 1. Images dangling uniquement (celles sans tag, <none>:<none>) ----------
+#      PAS de -a : -a détruirait les images de base des stacks arrêtées.
+15 4 * * 0 root /usr/bin/docker image prune -f >> /var/log/docker-prune.log 2>&1 || /usr/bin/logger -t cron-docker -p user.err "docker image prune a echoue (voir /var/log/docker-prune.log)"
+
+# --- 2. Conteneurs arrêtés depuis plus de 24 h ------------------------------
+#      Le filtre until protège un conteneur arrêté il y a 10 min pour debug.
+25 4 * * 0 root /usr/bin/docker container prune -f --filter "until=24h" >> /var/log/docker-prune.log 2>&1 || /usr/bin/logger -t cron-docker -p user.err "docker container prune a echoue (voir /var/log/docker-prune.log)"
+
+# --- 3. Cache de build de plus de 7 jours (168 h) ---------------------------
+#      Le cache récent est conservé : les rebuilds restent rapides.
+35 4 * * 0 root /usr/bin/docker builder prune -f --filter "until=168h" >> /var/log/docker-prune.log 2>&1 || /usr/bin/logger -t cron-docker -p user.err "docker builder prune a echoue (voir /var/log/docker-prune.log)"
+
+# --- 4. (optionnel) bornage du log de prune ---------------------------------
+#      /etc/logrotate.d/cron-docker :
+#        /var/log/docker-prune.log { weekly rotate 8 compress missingok notifempty su root root }
+#
+# --- CE QUE JE N'AJOUTE PAS, VOLONTAIREMENT ---
+# docker network prune -f --filter "until=24h"
+#   -> supprimerait le réseau d'une stack arrêtée ; docker compose le recrée,
+#      mais cela casse les stacks lancées en `docker run` avec réseau nommé.

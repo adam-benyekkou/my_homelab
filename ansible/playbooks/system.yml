@@ -1,5 +1,5 @@
 ---
-# system.yml
+# system.yml — configuration système de base, sans déploiement d'application.
 - name: Configuration système de base
   hosts: all
   become: true
@@ -8,4 +8,3 @@
     - security-hardening
     - docker-runtime
     - maintenance
-    - watchtower
