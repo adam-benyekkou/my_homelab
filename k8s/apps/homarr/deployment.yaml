@@ -1,0 +1,99 @@
+# Deployment Homarr.
+#
+# Image : digest exact de l'image qui tournait sous Docker Compose
+# (`ghcr.io/ajnart/homarr:latest` au moment de la bascule = 0.16.0, build
+#  2025-08-02, revision da138c5). Le tag `latest` du registre a depuis bougé
+# (il pointe sur un autre digest) : c'est précisément pourquoi on pinne le
+# digest local `sha256:737ec361…`, vérifié présent sur ghcr.io (HTTP 200).
+#
+# Utilisateur : le conteneur Docker d'origine tourne en root
+# (`docker exec homarr id` → uid=0) et écrit malgré tout des fichiers
+# appartenant à 1000:1000 (bind mounts historiques). On conserve ce
+# comportement (pas de runAsUser) et `fsGroup: 1000` pour que le volume
+# local-path reste lisible/écrivable dans les deux cas.
+#
+# Probes : le healthcheck compose est
+# `wget --spider http://localhost:7575/` ; Homarr répond 307 → /board sur `/`
+# (kubelet accepte 2xx/3xx). On sonde donc `/` sur le port 7575.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: homarr
+  namespace: homarr
+  labels:
+    app.kubernetes.io/name: homarr
+    app.kubernetes.io/part-of: homarr
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: homarr
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: homarr
+        app.kubernetes.io/part-of: homarr
+    spec:
+      securityContext:
+        fsGroup: 1000
+      containers:
+        - name: homarr
+          image: ghcr.io/ajnart/homarr@sha256:737ec361ed248b6d2b62b037da816f283b0484e0b94bc9876945c7c602e7307c
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: TZ
+              value: Europe/Paris
+            - name: PORT
+              value: "7575"
+            - name: DATABASE_URL
+              value: file:/data/db.sqlite
+            - name: AUTH_TRUST_HOST
+              value: "true"
+            - name: NEXTAUTH_SECRET
+              value: NOT_IN_USE_BECAUSE_JWTS_ARE_UNUSED
+            - name: NODE_ENV
+              value: production
+            - name: NEXT_TELEMETRY_DISABLED
+              value: "1"
+          ports:
+            - name: http
+              containerPort: 7575
+              protocol: TCP
+          volumeMounts:
+            - name: config
+              mountPath: /data
+            - name: config
+              mountPath: /app/data/configs
+              subPath: configs
+            - name: config
+              mountPath: /app/public/icons
+              subPath: icons
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /
+              port: http
+            initialDelaySeconds: 60
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 50m
+              memory: 256Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+      volumes:
+        - name: config
+          persistentVolumeClaim:
+            claimName: homarr-config

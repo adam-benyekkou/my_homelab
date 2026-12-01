@@ -1,0 +1,32 @@
+# Application ArgoCD `system-homarr`
+#
+# Mono-source : ce dépôt, branche k3s-migration, chemin `k8s/apps/homarr`.
+#
+# SYNCHRONISATION MANUELLE ASSUMÉE : aucun `automated`, aucun `retry`.
+# Un git push ne déploie rien ; la sync est un geste explicite
+# (`kubectl patch ... operation.sync`), exactement comme system-freshrss.
+#
+# `CreateNamespace=true` : le namespace `homarr` est déclaré dans
+# namespace.yaml mais l'option garantit la création même si l'ordre des
+# ressources change.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: system-homarr
+  namespace: argocd
+  labels:
+    app.kubernetes.io/part-of: homarr
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/adam-benyekkou/my_homelab.git
+    targetRevision: k3s-migration
+    path: k8s/apps/homarr
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: homarr
+  syncPolicy:
+    syncOptions:
+      - CreateNamespace=true

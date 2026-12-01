@@ -1,0 +1,28 @@
+# IngressRoute Homarr — entryPoint `web` (HTTP interne du Traefik k3s).
+#
+# Chaîne publique :
+#   Internet → Traefik Docker (80/443, TLS LE myresolver, middleware
+#   authentik-auth@docker, carrier socat `homarr-carrier`) → TCP
+#   10.43.186.239:8080 (Service `traefik`, ns traefik) → cette IngressRoute
+#   → Service homarr:7575.
+#
+# Pas de `tls` ici : le TLS public est terminé par le Traefik Docker, comme
+# pour freshrss.cavydev.com et argocd.cavydev.com.
+# Namespace identique au Service ciblé (Traefik allowCrossNamespace: false).
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: homarr
+  namespace: homarr
+  labels:
+    app.kubernetes.io/name: homarr
+    app.kubernetes.io/part-of: homarr
+spec:
+  entryPoints:
+    - web
+  routes:
+    - match: Host(`homepage.cavydev.com`)
+      kind: Rule
+      services:
+        - name: homarr
+          port: 7575

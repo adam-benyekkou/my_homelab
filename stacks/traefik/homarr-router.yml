@@ -1,0 +1,46 @@
+# homarr-router.yml — Traefik Docker → Homarr (k3s)
+#
+# POURQUOI CE FICHIER SÉPARÉ : le conteneur Docker `homarr` portait lui-même
+# les labels Traefik (Host homepage.cavydev.com, middleware
+# authentik-auth@docker). Une fois migré dans k3s, il n'existe plus : ce
+# projet compose AUTONOME (`-p traefik-homarr-router`) reprend le rôle de
+# « carrier » : un conteneur alpine/socat qui porte les labels Traefik et
+# relaie le TCP vers la VIP k3s.
+#
+# Chaîne : Traefik Docker (80/443, TLS LE `myresolver`) → ce conteneur :8083
+#   → socat → 10.43.186.239:8080 (Service `traefik`, ns k3s `traefik`,
+#   entryPoint `web`) → IngressRoute `homarr` (ns homarr) → Service
+#   homarr:7575.
+#
+# Middleware : `authentik-auth@docker` — EXACTEMENT la chaîne du conteneur
+# homarr d'origine (labels relevés via `docker inspect homarr`). Le domaine
+# est inchangé, le provider Proxy Authentik (forward-auth, outpost
+# `authentik-proxy`) reste le même : aucune modification côté Authentik.
+#
+# Port local 8083 : 8082 est déjà pris par `freshrss-carrier`.
+# Même pattern que argocd-router.yml et freshrss-router.yml (voir ces
+# fichiers pour le détail du pourquoi-ne-pas-toucher-au-projet `traefik`).
+services:
+  homarr-carrier:
+    image: alpine/socat:1.8.1.3
+    container_name: homarr-carrier
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - proxy-network
+    command:
+      - TCP-LISTEN:8083,fork,reuseaddr
+      - TCP:10.43.186.239:8080
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.homarr.rule=Host(`homepage.cavydev.com`)"
+      - "traefik.http.routers.homarr.entrypoints=websecure"
+      - "traefik.http.routers.homarr.tls.certresolver=myresolver"
+      - "traefik.http.routers.homarr.middlewares=authentik-auth@docker"
+      - "traefik.http.routers.homarr.service=homarr-gw"
+      - "traefik.http.services.homarr-gw.loadbalancer.server.port=8083"
+
+networks:
+  proxy-network:
+    external: true
