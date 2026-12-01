@@ -297,55 +297,6 @@
       }
     },
     {
-      "id": "0fd17556-ba79-492a-8e23-8f936cfcec7b",
-      "name": "FileStash Admin",
-      "url": "https://filestash.<your-domain>/admin/storage",
-      "appearance": {
-        "iconUrl": "https://cdn.jsdelivr.net/gh/walkxcode/dashboard-icons/svg/filestash.svg",
-        "appNameStatus": "normal",
-        "positionAppName": "column",
-        "lineClampAppName": 1,
-        "appNameFontSize": 16
-      },
-      "network": {
-        "enabledStatusChecker": true,
-        "statusCodes": [
-          "200",
-          "301",
-          "302",
-          "304",
-          "307",
-          "308"
-        ]
-      },
-      "behaviour": {
-        "isOpeningNewTab": true,
-        "externalUrl": "https://filestash.<your-domain>/admin/storage"
-      },
-      "area": {
-        "type": "category",
-        "properties": {
-          "id": "c0ff8c64-cd30-4543-861c-d8b0097d6b1a"
-        }
-      },
-      "shape": {
-        "lg": {
-          "location": {
-            "x": 4,
-            "y": 0
-          },
-          "size": {
-            "width": 1,
-            "height": 1
-          }
-        }
-      },
-      "integration": {
-        "type": null,
-        "properties": []
-      }
-    },
-    {
       "id": "94e50a88-6f53-42a7-9551-a5b2e744cfa4",
       "name": "Docker Hub",
       "url": "https://hub.docker.com/repositories/cavydev",
@@ -381,55 +332,6 @@
         "lg": {
           "location": {
             "x": 7,
-            "y": 0
-          },
-          "size": {
-            "width": 1,
-            "height": 1
-          }
-        }
-      },
-      "integration": {
-        "type": null,
-        "properties": []
-      }
-    },
-    {
-      "id": "3b7e6ff5-6505-4391-95ff-1c7eea2a4845",
-      "name": "Local File Storage",
-      "url": "https://filestash.<your-domain>/files/data/my_root_folder",
-      "appearance": {
-        "iconUrl": "https://cdn.jsdelivr.net/gh/walkxcode/dashboard-icons/svg/proton-drive.svg",
-        "appNameStatus": "normal",
-        "positionAppName": "column",
-        "lineClampAppName": 1,
-        "appNameFontSize": 16
-      },
-      "network": {
-        "enabledStatusChecker": true,
-        "statusCodes": [
-          "200",
-          "301",
-          "302",
-          "304",
-          "307",
-          "308"
-        ]
-      },
-      "behaviour": {
-        "isOpeningNewTab": true,
-        "externalUrl": "https://filestash.<your-domain>/files/data/my_root_folder/"
-      },
-      "area": {
-        "type": "category",
-        "properties": {
-          "id": "4c38835e-5fc0-48a7-bdc7-f719f1814504"
-        }
-      },
-      "shape": {
-        "lg": {
-          "location": {
-            "x": 1,
             "y": 0
           },
           "size": {

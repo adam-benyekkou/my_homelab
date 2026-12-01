@@ -53,7 +53,7 @@ flowchart TD
     AK --- AKRD["Redis"]
 
     TR --> EDGE["Edge and ops - Traefik dashboard, Dockge, Grafana"]
-    TR --> APPS["Applications - FreshRSS, Filestash, Homarr, WordPress"]
+    TR --> APPS["Applications - FreshRSS, Homarr, WordPress"]
     TR --> TOOLS["Project demos - Sible, Whisp, Portfolio, Mobility, Dredge"]
     TR --> MON["Status page - Uptime Kuma"]
 
@@ -117,7 +117,6 @@ outside the host except SSH (22), 80 and 443.
 | WordPress | Blog | `wordpress:latest` | 80 | public |
 | MariaDB | Database for WordPress | `mariadb:11` | 3306 | internal |
 | FreshRSS | RSS reader | `freshrss/freshrss` | 80 | SSO |
-| Filestash | Web file browser | `machines/filestash` | 8334 | SSO |
 | SearXNG | Meta search engine | `searxng/searxng` | 8080 (host 8888) | loopback only |
 | Portfolio | Angular site behind nginx | `ghcr.io/<your-gh-org>/my-portfolio` | 80 | public |
 | Mobility demo | Flask app | `ghcr.io/<your-gh-org>/mobility-arep-internship` | 8050 | public |
@@ -152,7 +151,6 @@ so the monitoring plane cannot be used as a foothold.
     ├── blog/                  # WordPress + MariaDB
     ├── code-server/           # remote IDE (defined, not deployed)
     ├── dockge/
-    ├── filestash/
     ├── freshrss/
     ├── greenroots/            # e-commerce project (defined, not deployed)
     ├── homarr/
@@ -249,7 +247,7 @@ Layers, from the outside in — details in [`SECURITY.md`](SECURITY.md):
 1. **Perimeter** — UFW default-deny inbound except 22/80/443; Fail2ban on SSH; password
    authentication disabled; unattended security upgrades enabled.
 2. **Identity** — Authentik SSO with MFA in front of administrative surfaces (Traefik dashboard,
-   Dockge, Grafana, Homarr, FreshRSS, Filestash). Public-by-design services (blog, status page,
+   Dockge, Grafana, Homarr, FreshRSS). Public-by-design services (blog, status page,
    project demos, Sible, Whisp) are explicit choices: each is a deliberate router without
    the `authentik-auth` middleware, not an oversight.
 3. **Secrets** — no credential is committed. Deploy-time secrets use Ansible Vault; runtime
