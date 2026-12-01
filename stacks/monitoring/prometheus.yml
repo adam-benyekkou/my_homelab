@@ -20,7 +20,15 @@ scrape_configs:
     static_configs:
       - targets: ['node-exporter:9100']
 
-  # Métriques conteneurs (cAdvisor)
+  # Auto-surveillance de la chaine d'alerting
+  - job_name: 'alertmanager'
+    static_configs:
+      - targets: ['alertmanager:9093']
+
+  # Métriques conteneurs (cAdvisor) — même réseau Docker `proxy-network`
+  # que Prometheus, donc scrape par nom de service/conteneur.
+  # Intervalle 30 s : cadvisor est bridé (housekeeping 30 s), inutile d'aller plus vite.
   - job_name: 'cadvisor'
+    scrape_interval: 30s
     static_configs:
       - targets: ['cadvisor:8080']
