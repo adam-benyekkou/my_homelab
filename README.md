@@ -146,7 +146,6 @@ so the monitoring plane cannot be used as a foothold.
 │                              # system-essentials, vault-secrets
 ├── scripts/                   # setup_infra.sh (stack skeleton), get-docker.sh
 └── stacks/                    # one directory per Compose stack
-    ├── apprise/               # notification API (drained)
     ├── authentik/             # SSO
     ├── blog/                  # WordPress + MariaDB
     ├── code-server/           # remote IDE (defined, not deployed)
@@ -357,7 +356,7 @@ An audit that only lists successes is useless, so:
 - **n8n is decommissioned but its database still runs.** The `n8n` service is commented out in
   its compose file; an orphaned `postgres` container from that project is still up. Safe to stop
   once its data is confirmed unnecessary.
-- **code-server, Apprise and Greenroots are defined but not deployed.** Their stacks are kept
+- **code-server and Greenroots are defined but not deployed.** Their stacks are kept
   for reference; no container is running.
 - **The Watchtower Ansible role is legacy.** No Watchtower container runs; images are updated
   manually through Dockge. Leftover `com.centurylinklabs.watchtower.enable=true` labels are inert
