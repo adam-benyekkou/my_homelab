@@ -21,6 +21,13 @@ service:
     loadBalancerSourceRanges:
       - 127.0.0.1/32
       - 46.224.199.225/32
+      # Réseaux Docker : indispensable pour que le Traefik Docker (bridge
+      # 172.17.0.0/16, réseaux compose 172.16.0.0/12) puisse joindre ce Service.
+      # Sans ces deux entrées, klipper-lb (iptables) REJETTE le trafic venu des
+      # conteneurs Docker — donc aucune requête argocd.cavydev.com n'arrive.
+      # 10.0.0.0/8 : réseaux k3s / pods, pour les appels in-cluster.
+      - 172.16.0.0/12
+      - 10.0.0.0/8
 
 ingressClass:
   enabled: true

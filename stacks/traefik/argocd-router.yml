@@ -1,0 +1,49 @@
+# argocd-router.yml — Traefik Docker → ArgoCD UI (k3s)
+#
+# POURQUOI CE FICHIER SÉPARÉ (et pas des labels dans docker-compose.yml) :
+# le docker-compose.yml de cette stack contient les placeholders de la
+# redaction d1257b6 (`traefik.<your-domain>`, `<acme-email>`) alors que le
+# conteneur traefik EN COURS tourne avec les vraies valeurs. Un
+# `docker compose up -d` sur cette stack recréerait traefik avec les
+# placeholders et casserait les 17 hostnames + le compte ACME. On n'y touche
+# donc pas : ce fichier est un projet compose AUTONOME, chargé par
+# `docker compose -p traefik-argocd-router`, que le projet `traefik` ne lit
+# jamais. Aucun restart de traefik : le provider Docker de Traefik surveille
+# les événements Docker et prend les nouveaux labels à chaud.
+#
+# PATTERN « carrier » : identique à natalya-webapp-carrier / natalya-dash-carrier
+# (/home/hermes/natalya/infra/*): un conteneur alpine/socat ne fait que
+# relayer du TCP et porter les labels Traefik. Ici :
+#   Traefik Docker (80/443, TLS LE `myresolver`) → ce conteneur :8081
+#   → socat → 10.43.186.239:8080 (Service `traefik` du ns k3s `traefik`)
+#   → IngressRoute `argocd-server` (ns argocd) → Service argocd-server:80.
+#
+# PROTECTION : aucun middleware, exactement comme `dash.cavydev.com`
+# (natalya-dash-carrier), qui n'a ni basic-auth ni forwardauth. Seule
+# authentification : l'écran de login ArgoCD lui-même. Le forwardauth
+# `authentik-auth@docker` n'est PAS applicable ici sans créer un provider
+# « Proxy » correspondant dans Authentik (sinon 403 systématique) — hors
+# périmètre, et explicitement exclu.
+services:
+  argocd-carrier:
+    image: alpine/socat:1.8.1.3
+    container_name: argocd-carrier
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - proxy-network
+    command:
+      - TCP-LISTEN:8081,fork,reuseaddr
+      - TCP:10.43.186.239:8080
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.argocd.rule=Host(`argocd.cavydev.com`)"
+      - "traefik.http.routers.argocd.entrypoints=websecure"
+      - "traefik.http.routers.argocd.tls.certresolver=myresolver"
+      - "traefik.http.routers.argocd.service=argocd-gw"
+      - "traefik.http.services.argocd-gw.loadbalancer.server.port=8081"
+
+networks:
+  proxy-network:
+    external: true
