@@ -29,6 +29,7 @@
 #   19100 grafana:3000        19101 prometheus:9090     19102 loki:3100
 #   19103 alertmanager:9093   19104 traefik:80          19105 vault:8210
 #   19106 authentik-server:9000  19107 dockge:5001      19108 wordpress:80
+#   19109 cadvisor:8080 (rétabli le 2026-12-01 avec le stack stacks/cadvisor)
 # Les monitors FreshRSS et Homepage ne passent PAS par ici : ils visent
 # directement les Services k3s (`freshrss.freshrss.svc.cluster.local`,
 # `homarr.homarr.svc.cluster.local`).
@@ -51,6 +52,7 @@ data:
     19106 172.22.0.20:9000
     19107 172.22.0.16:5001
     19108 172.22.0.27:80
+    19109 172.22.0.26:8080
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -137,3 +139,4 @@ spec:
     - {name: authentik, port: 19106, targetPort: 19106, protocol: TCP}
     - {name: dockge, port: 19107, targetPort: 19107, protocol: TCP}
     - {name: wordpress, port: 19108, targetPort: 19108, protocol: TCP}
+    - {name: cadvisor, port: 19109, targetPort: 19109, protocol: TCP}

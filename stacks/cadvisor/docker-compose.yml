@@ -1,0 +1,65 @@
+# cAdvisor — stack autonome (recréé le 2026-12-01 après retrait du compose monitoring).
+#
+# Pourquoi autonome et bridé : dans l'ancienne stack monitoring, cadvisor brûlait
+# jusqu'à ~23 % d'un cœur. Deux causes mesurées le 2026-11-27 :
+#   - `container_fs_usage_bytes` : parcours de l'overlay de CHAQUE conteneur
+#     (~1,2 s par collecte) => ~10 points de CPU à lui seul ;
+#   - `--housekeeping_interval` par défaut à 1 s => 30x plus de lectures cgroups.
+# Correctifs conservés de l'audit du 2026-11-27 (17,2 % -> ~0,3 % d'un cœur) :
+#   --docker_only, --housekeeping_interval=30s, --max_housekeeping_interval=1m,
+#   --disable_metrics (dont `disk` et `diskIO`, non exploités par les dashboards ;
+#   node-exporter couvre le disque).
+# Ce stack ajoute une CEINTURE DE SÉCURITÉ indépendante des args : limites dures
+# CPU 0,50 cœur / RAM 384 Mo (swap inclus) qui bornent la consommation quoi qu'il
+# arrive (nouvelle métrique coûteuse, cgroup exotique, bug de collecte).
+#
+# Réseau : `proxy-network`, comme avant, pour que Prometheus puisse le scraper par
+# son nom (cadvisor:8080) ; l'exposition HÔTE est volontairement limitée à la
+# loopback (127.0.0.1:8080) — jamais 0.0.0.0.
+
+services:
+  cadvisor:
+    image: gcr.io/cadvisor/cadvisor@sha256:3de2bd5203120b866d74a9b283b2ffb8ec382fbf9dc321814700c6ea6f44ec57  # v0.55.1
+    container_name: cadvisor
+    restart: unless-stopped
+    privileged: true
+    # Loopback uniquement : rien d'exposable au réseau, ni LAN ni Internet.
+    # Port hôte 18080 (et non 8080) : le port 8080 de l'hôte est déjà capté par le
+    # svclb de k3s (hostPort 8080/8443 de Traefik) ; sa règle CNI HOSTPORT-DNAT
+    # matche TOUTE destination :8080, y compris 127.0.0.1, et route vers le pod
+    # argocd-server (404). Publier 8080 ici serait donc trompeur. Le port conteneur
+    # reste 8080 (Prometheus scrape cadvisor:8080 dans proxy-network).
+    ports:
+      - "127.0.0.1:18080:8080"
+    labels:
+      - "logging=promtail"
+    # Args CPU de fond (voir en-tête) : le levier principal contre les 23 %.
+    command:
+      - --docker_only=true
+      - --housekeeping_interval=30s
+      - --max_housekeeping_interval=1m
+      - --event_storage_event_limit=default=1000
+      - --event_storage_age_limit=default=1h
+      - --disable_metrics=advtcp,app,cpuLoad,cpu_topology,cpuset,disk,diskIO,hugetlb,memory_numa,percpu,perf_event,pressure,process,referenced_memory,resctrl,sched,tcp,udp
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker/:/var/lib/docker:ro
+      - /dev/disk/:/dev/disk:ro
+    devices:
+      - /dev/kmsg
+    networks:
+      - proxy-network
+    # Plafond dur : CPU et mémoire. memswap_limit == memory => le conteneur ne
+    # peut pas déborder sur le swap de l'hôte (OOM conteneur, pas pression système).
+    memswap_limit: 384M
+    deploy:
+      resources:
+        limits:
+          cpus: "0.50"
+          memory: 384M
+
+networks:
+  proxy-network:
+    external: true
