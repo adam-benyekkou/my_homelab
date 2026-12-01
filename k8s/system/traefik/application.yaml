@@ -1,8 +1,13 @@
 # Application ArgoCD `system-traefik`
 #
-# Multi-source (ArgoCD >= 2.6, ici v3.6.3) :
-#   - source 1 : le chart Helm Traefik, version épinglée ;
-#   - source 2 : ce dépôt, référencé `values`, pour lire k8s/system/traefik/values.yaml.
+# Multi-source (ArgoCD >= 2.6, ici v3.6.3) — deux sources, pas une de plus :
+#   - source 1 : le chart Helm Traefik, `targetRevision` épinglée au chart 42.4.3 ;
+#   - source 2 : ce dépôt (`ref: values`), épinglé sur la branche k3s-migration,
+#                lu à la racine du dépôt pour k8s/system/traefik/values.yaml.
+#
+# SYNCHRONISATION MANUELLE ASSUMÉE : aucun `automated`, aucun `retry`.
+# Rien ne part vers le cluster sans `argocd app sync` (décision d'Adam).
+# Un `git push` sur k3s-migration ne déclenche donc AUCUN déploiement.
 #
 # Namespace dédié `traefik` : Traefik in-cluster ne partage rien avec le
 # Traefik Docker, et un namespace séparé rend l'ownership ArgoCD évident.
@@ -32,15 +37,6 @@ spec:
     server: https://kubernetes.default.svc
     namespace: traefik
   syncPolicy:
-    automated:
-      prune: true
-      selfHeal: true
     syncOptions:
       - CreateNamespace=true
       - ServerSideApply=true
-    retry:
-      limit: 5
-      backoff:
-        duration: 10s
-        factor: 2
-        maxDuration: 3m
