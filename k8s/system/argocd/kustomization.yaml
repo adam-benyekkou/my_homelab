@@ -1,0 +1,13 @@
+# kustomization.yaml — garantit le namespace `argocd` sur TOUS les objets.
+#
+# install.yaml (manifeste officiel v3.6.3) ne porte PAS de `metadata.namespace`
+# sur ses objets namespacés : un `kubectl apply -f install.yaml` sans `-n`
+# les crée dans le namespace courant (default). C'est le piège rencontré le
+# 2026-12-01. Passer par kustomize rend l'opération sans ambiguïté :
+#
+#   kubectl apply --server-side -k k8s/system/argocd/
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: argocd
+resources:
+  - install.yaml

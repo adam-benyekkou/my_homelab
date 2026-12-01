@@ -1,0 +1,32 @@
+# IngressRoute Uptime Kuma — entryPoint `web` (HTTP interne du Traefik k3s).
+#
+# Chaîne publique :
+#   Internet → Traefik Docker (80/443, TLS LE `myresolver`, PAS de middleware,
+#   carrier socat `kuma-carrier`) → TCP 10.43.186.239:8080 (Service `traefik`,
+#   ns traefik) → cette IngressRoute → Service kuma:3001.
+#
+# Aucun `middlewares` : le conteneur Docker d'origine n'en portait aucun
+# (`docker inspect uptime-kuma` → labels relevés : Host(...), websecure,
+# myresolver, port 3001 seulement). status.cavydev.com est donc protégé par le
+# login applicatif de Kuma + 2FA, pas par Authentik. On ne change rien : ajouter
+# `authentik-auth@docker` casserait le push du gateway Hermes (pas de cookie).
+#
+# Pas de `tls` ici : TLS public terminé par le Traefik Docker, comme pour
+# freshrss/homarr/argocd.
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: kuma
+  namespace: uptime-kuma
+  labels:
+    app.kubernetes.io/name: uptime-kuma
+    app.kubernetes.io/part-of: uptime-kuma
+spec:
+  entryPoints:
+    - web
+  routes:
+    - match: Host(`status.cavydev.com`)
+      kind: Rule
+      services:
+        - name: kuma
+          port: 3001

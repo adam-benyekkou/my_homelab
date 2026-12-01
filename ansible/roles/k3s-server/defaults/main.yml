@@ -1,0 +1,39 @@
+---
+# defaults file for roles/k3s-server
+#
+# Le serveur tourne déjà sur k3s v1.37.2+k3s1 (installé à la main le 2026-12-01).
+# Ces valeurs décrivent l'état réel : un run du rôle doit donc être no-op.
+
+# Version épinglée du binaire k3s (INSTALL_K3S_VERSION du script officiel).
+k3s_version: "v1.37.2+k3s1"
+
+# Composants embarqués à désactiver. Traefik est désactivé parce que le Traefik
+# Docker d'Adam garde 80/443 : le Traefik in-cluster n'écoute que 8080/8443.
+k3s_disable:
+  - traefik
+
+# URL du script d'installation officiel.
+k3s_install_script_url: "https://get.k3s.io"
+
+# Binaire installé par le script : sert de sentinelle d'idempotence.
+k3s_binary: "/usr/local/bin/k3s"
+
+# Unité systemd créée et gérée par le script officiel (on ne la réécrit pas).
+k3s_service_name: "k3s"
+
+# Kubeconfig root (600 root) que l'on recopie pour les comptes non-root.
+k3s_kubeconfig_source: "/etc/rancher/k3s/k3s.yaml"
+
+# Comptes non-root autorisés à piloter le cluster (kubectl + export KUBECONFIG).
+k3s_kubeconfig_users:
+  - cavydev
+  - hermes
+
+# Marqueur du bloc géré dans les ~/.bashrc (idempotence par marker).
+k3s_bashrc_marker: "# {mark} K3S-KUBECONFIG"
+
+# Bloc ajouté aux ~/.bashrc : un shell non-interactif ne source pas .bashrc,
+# donc les scripts doivent TOUJOURS exporter KUBECONFIG explicitement.
+k3s_bashrc_block: |
+  # Kubeconfig k3s du compte non-root (le serveur k3s tourne en root).
+  export KUBECONFIG="${KUBECONFIG:-$HOME/.kube/config}"

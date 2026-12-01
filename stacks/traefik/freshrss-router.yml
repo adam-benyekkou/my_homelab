@@ -1,0 +1,45 @@
+# freshrss-router.yml — Traefik Docker → FreshRSS (k3s)
+#
+# POURQUOI CE FICHIER SÉPARÉ : le conteneur Docker `freshrss` portait lui-même
+# les labels Traefik (Host freshrss.cavydev.com, middleware
+# authentik-auth@docker). Une fois migré dans k3s, il n'existe plus : ce
+# projet compose AUTONOME (`-p traefik-freshrss-router`) reprend le rôle de
+# « carrier » : un conteneur alpine/socat qui porte les labels Traefik et
+# relaie le TCP vers la VIP k3s.
+#
+# Chaîne : Traefik Docker (80/443, TLS LE `myresolver`) → ce conteneur :8082
+#   → socat → 10.43.186.239:8080 (Service `traefik`, ns k3s `traefik`,
+#   entryPoint `web`) → IngressRoute `freshrss` (ns freshrss) → Service
+#   freshrss:80.
+#
+# Middleware : `authentik-auth@docker` — EXACTEMENT la chaîne du conteneur
+# freshrss d'origine. Le domaine est inchangé, le provider Proxy Authentik
+# (forward-auth, outpost `authentik-proxy`) reste le même : aucune
+# modification côté Authentik n'est nécessaire.
+#
+# Même pattern que argocd-router.yml (voir ce fichier pour le détail du
+# pourquoi-ne-pas-toucher-au-projet `traefik`).
+services:
+  freshrss-carrier:
+    image: alpine/socat:1.8.1.3
+    container_name: freshrss-carrier
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - proxy-network
+    command:
+      - TCP-LISTEN:8082,fork,reuseaddr
+      - TCP:10.43.186.239:8080
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.freshrss.rule=Host(`freshrss.cavydev.com`)"
+      - "traefik.http.routers.freshrss.entrypoints=websecure"
+      - "traefik.http.routers.freshrss.tls.certresolver=myresolver"
+      - "traefik.http.routers.freshrss.middlewares=authentik-auth@docker"
+      - "traefik.http.routers.freshrss.service=freshrss-gw"
+      - "traefik.http.services.freshrss-gw.loadbalancer.server.port=8082"
+
+networks:
+  proxy-network:
+    external: true

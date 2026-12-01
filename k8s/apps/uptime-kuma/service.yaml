@@ -1,0 +1,20 @@
+# Service interne Uptime Kuma — cible de l'IngressRoute `web`.
+# Port 3001 conservé (port HTTP natif de Kuma) : l'IngressRoute et le carrier
+# socat n'ont ainsi aucune traduction de port à faire.
+apiVersion: v1
+kind: Service
+metadata:
+  name: kuma
+  namespace: uptime-kuma
+  labels:
+    app.kubernetes.io/name: uptime-kuma
+    app.kubernetes.io/part-of: uptime-kuma
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: uptime-kuma
+  ports:
+    - name: http
+      port: 3001
+      targetPort: http
+      protocol: TCP

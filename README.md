@@ -39,9 +39,8 @@ through the same pipeline a team would use.
 
 ## 2. Architecture
 
-Only four ports are reachable from the internet: **22** (SSH), **80** and **443** (Traefik) and
-**2222** (Gitea SSH). Everything else is either on an internal Docker network or bound to
-`127.0.0.1`.
+Only three ports are reachable from the internet: **22** (SSH), **80** and **443** (Traefik).
+Everything else is either on an internal Docker network or bound to `127.0.0.1`.
 
 ```mermaid
 flowchart TD
@@ -54,17 +53,15 @@ flowchart TD
     AK --- AKRD["Redis"]
 
     TR --> EDGE["Edge and ops - Traefik dashboard, Dockge, Grafana"]
-    TR --> APPS["Applications - Gitea, FreshRSS, Filestash, Homarr, WordPress"]
+    TR --> APPS["Applications - FreshRSS, Homarr, WordPress"]
     TR --> TOOLS["Project demos - Sible, Whisp, Portfolio, Mobility, Dredge"]
     TR --> MON["Status page - Uptime Kuma"]
 
     subgraph DATA["Persistent data"]
-        PG["PostgreSQL 15 - Gitea"]
         MDB["MariaDB 11 - WordPress"]
         VOLS["Named Docker volumes - grafana, loki, prometheus, alertmanager, uptime-kuma, vault"]
     end
 
-    APPS --> PG
     APPS --> MDB
     MON --> VOLS
     EDGE --> VOLS
@@ -95,7 +92,7 @@ editing a central config file. Services that need authentication opt in with
 ## 3. Service inventory
 
 Ports below are **container-internal**. Nothing in the "Exposure" column is reachable from
-outside the host except SSH (22), 80, 443 and Gitea's SSH port (2222).
+outside the host except SSH (22), 80 and 443.
 
 | Service | Role | Image / tech | Port | Exposure |
 | :--- | :--- | :--- | :--- | :--- |
@@ -107,8 +104,6 @@ outside the host except SSH (22), 80, 443 and Gitea's SSH port (2222).
 | Vault | Application secrets store | `hashicorp/vault` | 8210 | loopback only |
 | Whisp | Secret-sharing app | `ghcr.io/<your-gh-org>/whisp-secret` | 8000 | public |
 | Sible | Ansible orchestration UI | `ghcr.io/<your-gh-org>/sible` | 8000 | public |
-| Gitea | Self-hosted Git and packages | `gitea/gitea` | 3000 / 22 (host 2222) | public |
-| Gitea DB | PostgreSQL for Gitea | `postgres:15` | 5432 | internal |
 | Dockge | Compose stack manager | `louislam/dockge:1` | 5001 | SSO |
 | Homarr | Dashboard and bookmarks | `ghcr.io/ajnart/homarr` | 7575 | SSO |
 | Grafana | Dashboards | `grafana/grafana` | 3000 | SSO |
@@ -122,7 +117,6 @@ outside the host except SSH (22), 80, 443 and Gitea's SSH port (2222).
 | WordPress | Blog | `wordpress:latest` | 80 | public |
 | MariaDB | Database for WordPress | `mariadb:11` | 3306 | internal |
 | FreshRSS | RSS reader | `freshrss/freshrss` | 80 | SSO |
-| Filestash | Web file browser | `machines/filestash` | 8334 | SSO |
 | SearXNG | Meta search engine | `searxng/searxng` | 8080 (host 8888) | loopback only |
 | Portfolio | Angular site behind nginx | `ghcr.io/<your-gh-org>/my-portfolio` | 80 | public |
 | Mobility demo | Flask app | `ghcr.io/<your-gh-org>/mobility-arep-internship` | 8050 | public |
@@ -157,9 +151,7 @@ so the monitoring plane cannot be used as a foothold.
     ├── blog/                  # WordPress + MariaDB
     ├── code-server/           # remote IDE (defined, not deployed)
     ├── dockge/
-    ├── filestash/
     ├── freshrss/
-    ├── gitea/
     ├── greenroots/            # e-commerce project (defined, not deployed)
     ├── homarr/
     ├── mobility-arep-internship/
@@ -215,7 +207,7 @@ ansible-playbook playbooks/site.yml --check --diff
 - Runtime data is **never** committed: `.env`, `data/`, `*_data/`, `certs/`, `letsencrypt/` are
   git-ignored. Each stack carries its own `.env` on the host.
 - All stacks join the external `proxy-network`. Databases get a second, stack-private network
-  (`gitea_gitea-internal`, `blog_wordpress_internal`, `n8n_automation_network`).
+  (`blog_wordpress_internal`, `n8n_automation_network`).
 - Public routing is declared with Traefik labels inside the stack itself — no central routing
   table to drift out of sync.
 - Application images are built in their own repositories and pulled by tag; the stack
@@ -230,7 +222,6 @@ ansible-playbook playbooks/site.yml --check --diff
 | Network | Purpose |
 | :--- | :--- |
 | `proxy-network` (external, bridge) | Shared ingress network — Traefik plus every routed container |
-| `gitea_gitea-internal` | Gitea ↔ PostgreSQL |
 | `blog_wordpress_internal` | WordPress ↔ MariaDB |
 | `n8n_automation_network` | n8n ↔ its PostgreSQL (currently unused, see §9) |
 
@@ -243,7 +234,7 @@ ansible-playbook playbooks/site.yml --check --diff
   by Authentik. The Authentik outpost callback path (`/outpost.goauthentik.io/`) has a separate,
   unauthenticated router to avoid redirect loops.
 - The Docker socket is mounted **read-only** into Traefik, with `no-new-privileges`.
-- Host-published ports across the node: `22`, `80`, `443`, `2222` (Gitea SSH), plus loopback
+- Host-published ports across the node: `22`, `80`, `443`, plus loopback
   bindings for Vault (`127.0.0.1:8210`), Alertmanager (`127.0.0.1:9093`) and SearXNG
   (`127.0.0.1:8888`).
 
@@ -253,11 +244,11 @@ ansible-playbook playbooks/site.yml --check --diff
 
 Layers, from the outside in — details in [`SECURITY.md`](SECURITY.md):
 
-1. **Perimeter** — UFW default-deny inbound except 22/80/443/2222; Fail2ban on SSH; password
+1. **Perimeter** — UFW default-deny inbound except 22/80/443; Fail2ban on SSH; password
    authentication disabled; unattended security upgrades enabled.
 2. **Identity** — Authentik SSO with MFA in front of administrative surfaces (Traefik dashboard,
-   Dockge, Grafana, Homarr, FreshRSS, Filestash). Public-by-design services (blog, status page,
-   project demos, Gitea, Sible, Whisp) are explicit choices: each is a deliberate router without
+   Dockge, Grafana, Homarr, FreshRSS). Public-by-design services (blog, status page,
+   project demos, Sible, Whisp) are explicit choices: each is a deliberate router without
    the `authentik-auth` middleware, not an oversight.
 3. **Secrets** — no credential is committed. Deploy-time secrets use Ansible Vault; runtime
    secrets live in `.env` files (mode 600) or HashiCorp Vault. Alertmanager reads its bot token

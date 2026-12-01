@@ -1,0 +1,41 @@
+# Application ArgoCD `system-argocd-route`
+#
+# Mono-source : ce dépôt, branche k3s-migration, chemin `k8s/system/argocd/route`.
+# Aucun chart Helm ici (contrairement à `system-traefik`), donc pas besoin du
+# pattern multi-source `ref: values` : une seule source suffit.
+#
+# Le chemin est `.../route` et non `k8s/system/argocd` : la racine de
+# k8s/system/argocd contient un kustomization.yaml qui agrège install.yaml
+# (installation complète d'ArgoCD). Pointer l'Application sur la racine la
+# ferait adopter tout ArgoCD par ArgoCD. Le sous-dossier `route/` ne contient
+# QUE l'IngressRoute.
+#
+# SYNCHRONISATION MANUELLE ASSUMÉE : aucun `automated`, aucun `retry`.
+# Un `git push` sur k3s-migration ne déclenche donc AUCUN déploiement sur le
+# cluster ; il faut une sync explicite.
+#
+# Namespace `argocd` : l'IngressRoute vit à côté du Service `argocd-server`
+# qu'elle cible (Traefik `allowCrossNamespace: false` — voir
+# k8s/system/traefik/values.yaml — donc l'IngressRoute DOIT être dans le même
+# namespace que le Service).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: system-argocd-route
+  namespace: argocd
+  labels:
+    app.kubernetes.io/part-of: k3s-system
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/adam-benyekkou/my_homelab.git
+    targetRevision: k3s-migration
+    path: k8s/system/argocd/route
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  syncPolicy:
+    syncOptions:
+      - CreateNamespace=true

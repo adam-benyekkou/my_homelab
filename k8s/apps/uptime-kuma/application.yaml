@@ -1,0 +1,33 @@
+# Application ArgoCD `system-uptime-kuma`
+#
+# Mono-source : ce dépôt, branche k3s-migration, chemin `k8s/apps/uptime-kuma`.
+#
+# SYNCHRONISATION MANUELLE ASSUMÉE : aucun `automated`, aucun `retry`.
+# Un git push ne déploie rien ; la sync est un geste explicite
+# (`kubectl patch ... operation.sync`), exactement comme system-freshrss et
+# system-homarr. Indispensable ici : une sync surprise remplacerait le pod
+# Kuma (SQLite mono-écrivain) sans prévenir.
+#
+# `CreateNamespace=true` : le namespace `uptime-kuma` est aussi déclaré dans
+# namespace.yaml, l'option garantit la création même si l'ordre change.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: system-uptime-kuma
+  namespace: argocd
+  labels:
+    app.kubernetes.io/part-of: uptime-kuma
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/adam-benyekkou/my_homelab.git
+    targetRevision: k3s-migration
+    path: k8s/apps/uptime-kuma
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: uptime-kuma
+  syncPolicy:
+    syncOptions:
+      - CreateNamespace=true

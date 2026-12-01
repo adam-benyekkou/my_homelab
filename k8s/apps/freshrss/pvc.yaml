@@ -1,0 +1,24 @@
+# PVC FreshRSS — données applicatives (SQLite + fichiers utilisateurs).
+#
+# storageClass `local-path` : provisioner rancher.io/local-path de k3s, 2Gi.
+# ATTENTION : `WaitForFirstConsumer` — le PV n'est créé qu'au premier pod qui
+# monte ce PVC. C'est pour cela que la copie des données se fait via un pod
+# temporaire (`data-copy`) monté sur ce PVC, avant le sync ArgoCD.
+#
+# Le bind mount d'origine /opt/infrastructure/stacks/freshrss/data n'est PAS
+# déplacé : il reste intact sur l'hôte (filet de sécurité).
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: freshrss-data
+  namespace: freshrss
+  labels:
+    app.kubernetes.io/name: freshrss
+    app.kubernetes.io/part-of: freshrss
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 2Gi

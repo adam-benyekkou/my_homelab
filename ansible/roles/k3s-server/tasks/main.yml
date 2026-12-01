@@ -1,0 +1,99 @@
+---
+# tasks file for roles/k3s-server
+#
+# Versionne l'installation k3s DÉJÀ PRÉSENTE sur le serveur (single-node,
+# installée à la main le 2026-12-01). Aucune tâche ne doit produire de
+# changement sur une machine déjà installée : le rôle est la description de
+# l'état, pas un outil de réinstallation.
+
+- name: Ensure curl is installed (installer prerequisite)
+  ansible.builtin.apt:
+    name: curl
+    state: present
+
+# ---------------------------------------------------------------------------
+# Installation
+# ---------------------------------------------------------------------------
+
+- name: Check whether k3s is already installed
+  ansible.builtin.stat:
+    path: "{{ k3s_binary }}"
+  register: k3s_binary_stat
+
+# `--disable traefik` est volontaire : le Traefik Docker d'Adam garde 80/443,
+# le Traefik in-cluster n'écoute que 8080/8443 (voir k8s/system/traefik).
+# Le script crée /etc/systemd/system/k3s.service : on ne la réécrit jamais.
+- name: Install k3s server (official script, embedded Traefik disabled)
+  ansible.builtin.shell:
+    cmd: >-
+      curl -sfL {{ k3s_install_script_url }}
+      | INSTALL_K3S_VERSION={{ k3s_version }} sh -s - server
+      --disable {{ k3s_disable | join(',') }}
+    creates: "{{ k3s_binary }}"
+  register: k3s_install
+  when: not k3s_binary_stat.stat.exists
+
+- name: Read the installed k3s version
+  ansible.builtin.command: "{{ k3s_binary }} --version"
+  register: k3s_version_out
+  changed_when: false
+  check_mode: false  # lecture seule : on veut la vraie version même en --check
+  when: k3s_binary_stat.stat.exists
+
+- name: Report a version drift against the pinned version (informational)
+  ansible.builtin.debug:
+    msg: >-
+      k3s installé : {{ k3s_version_out.stdout_lines[0] | default('inconnu') }}
+      — version épinglée : {{ k3s_version }}.
+      Une mise à jour de k3s est une opération séparée, validée par Adam.
+  when:
+    - k3s_binary_stat.stat.exists
+    - k3s_version not in (k3s_version_out.stdout | default(''))
+
+# L'unité systemd est celle du script officiel : on ne garantit que son état.
+- name: Ensure the k3s service is enabled and running
+  ansible.builtin.systemd:
+    name: "{{ k3s_service_name }}"
+    state: started
+    enabled: true
+
+# ---------------------------------------------------------------------------
+# Kubeconfig pour les comptes non-root
+#
+# /etc/rancher/k3s/k3s.yaml est root:root 0600 : sans copie, un non-root reçoit
+# "permission denied" sur l'API. Copie conforme (le kubeconfig ne contient que
+# 127.0.0.1:6443, pas de --tls-san sur ce cluster).
+# ---------------------------------------------------------------------------
+
+- name: Create the .kube directory for each non-root user
+  ansible.builtin.file:
+    path: "/home/{{ item }}/.kube"
+    state: directory
+    owner: "{{ item }}"
+    group: "{{ item }}"
+    mode: "0700"
+  loop: "{{ k3s_kubeconfig_users }}"
+
+- name: Install the k3s kubeconfig for each non-root user
+  ansible.builtin.copy:
+    src: "{{ k3s_kubeconfig_source }}"
+    dest: "/home/{{ item }}/.kube/config"
+    remote_src: true
+    owner: "{{ item }}"
+    group: "{{ item }}"
+    mode: "0600"
+  loop: "{{ k3s_kubeconfig_users }}"
+
+# ---------------------------------------------------------------------------
+# Bloc KUBECONFIG dans les .bashrc (idempotent par marker)
+# ---------------------------------------------------------------------------
+
+- name: Ensure the K3S-KUBECONFIG block is present in each .bashrc
+  ansible.builtin.blockinfile:
+    path: "/home/{{ item }}/.bashrc"
+    marker: "{{ k3s_bashrc_marker }}"
+    block: "{{ k3s_bashrc_block }}"
+    owner: "{{ item }}"
+    group: "{{ item }}"
+    create: false
+  loop: "{{ k3s_kubeconfig_users }}"

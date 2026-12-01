@@ -1,0 +1,37 @@
+# IngressRoute ArgoCD UI — `argocd.cavydev.com`
+#
+# Chaîne complète :
+#   Internet → Traefik Docker (80/443, TLS Let's Encrypt) → 10.43.186.239:8080
+#   (Service `traefik` du ns `traefik`, entryPoint `web`) → IngressRoute ci-dessous
+#   → Service `argocd-server:80` du ns `argocd`.
+#
+# PAS DE TLS ICI : le TLS public est terminé par le Traefik Docker (certresolver
+# `myresolver`). Cette route ne sert qu'en HTTP interne, d'où l'entryPoint `web`
+# et l'absence de bloc `tls`.
+#
+# `argocd-server` tourne en mode `server.insecure=true` (ConfigMap
+# argocd-cmd-params-cm) : il parle HTTP clair sur le port 80 du Service, ce qui
+# est exactement ce que cette route attend.
+#
+# EMPLACEMENT : ce fichier vit dans `k8s/system/argocd/route/` et non à la
+# racine de `k8s/system/argocd/` à dessein. La racine contient un
+# `kustomization.yaml` qui agrège `install.yaml` (le manifeste complet
+# d'ArgoCD). Une Application ArgoCD pointée sur la racine détecterait kustomize
+# et tenterait de gérer l'installation ArgoCD entière — exactement ce qu'on ne
+# veut pas. Path de l'Application : `k8s/system/argocd/route`.
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: argocd-server
+  namespace: argocd
+  labels:
+    app.kubernetes.io/part-of: k3s-system
+spec:
+  entryPoints:
+    - web
+  routes:
+    - match: Host(`argocd.cavydev.com`)
+      kind: Rule
+      services:
+        - name: argocd-server
+          port: 80

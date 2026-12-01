@@ -1,0 +1,29 @@
+# PVC Homarr — configuration (default.json), icônes et base SQLite.
+#
+# Un seul volume, monté trois fois dans le pod avec des `subPath` pour
+# reproduire exactement les trois bind mounts du compose d'origine :
+#   /data                    <- ./homarr/data      (db.sqlite)
+#   /app/data/configs        <- ./homarr/configs   (default.json)
+#   /app/public/icons        <- ./homarr/icons     (icônes custom)
+#
+# Contenu d'origine : 485 Ko / 4 fichiers → 1Gi largement suffisant (et c'est
+# le minimum raisonnable pour local-path).
+#
+# storageClass `local-path` = provisioner rancher.io/local-path de k3s,
+# WaitForFirstConsumer : le PV n'est créé qu'au premier pod qui monte ce PVC,
+# d'où le pod temporaire `homarr-data-copy` avant la sync ArgoCD.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: homarr-config
+  namespace: homarr
+  labels:
+    app.kubernetes.io/name: homarr
+    app.kubernetes.io/part-of: homarr
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 1Gi
