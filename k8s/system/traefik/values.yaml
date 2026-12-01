@@ -11,7 +11,8 @@ deployment:
   replicas: 1
 
 service:
-  type: LoadBalancer
+  spec:
+    type: LoadBalancer
 
 ingressClass:
   enabled: true
