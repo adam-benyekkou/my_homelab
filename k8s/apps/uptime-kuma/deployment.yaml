@@ -1,0 +1,87 @@
+# Deployment Uptime Kuma.
+#
+# Image : digest exact de l'image qui tournait sous Docker Compose
+# (`louislam/uptime-kuma:latest` = 1.23.17, `docker image inspect` +
+#  /app/package.json le 2026-12-01). Le tag n'est PAS utilisé : digest pinné.
+#
+# strategy `Recreate` : NON NÉGOCIABLE. kuma.db est une base SQLite en mode
+# journal WAL et Kuma est mono-écrivain (scheduler intégré au process). Deux
+# pods sur le même PVC = corruption. Un RollingUpdate (maxSurge par défaut)
+# créerait un second pod avant de tuer le premier — interdit ici.
+# De plus le PVC est `ReadWriteOnce` sur local-path : un seul pod à la fois de
+# toute façon, mais Recreate rend l'intention explicite et évite un pod
+# Pending bloqué en attendant le détachement.
+#
+# Utilisateur : l'image officielle tourne en root (pas de `USER`), comme le
+# conteneur Docker d'origine (`docker exec uptime-kuma id` → uid=0). Les
+# fichiers du volume sont root:root (0644/0755) : on garde donc root, aucun
+# `runAsUser`, et pas de `fsGroup` (inutile, et il forcerait un chown au
+# montage sur 66 Mo de base).
+#
+# Probes : Kuma sert son SPA sur `/` en HTTP 3001 → 200 (healthcheck compose
+# d'origine : `wget --spider http://localhost:3001/`). Même path, même port.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kuma
+  namespace: uptime-kuma
+  labels:
+    app.kubernetes.io/name: uptime-kuma
+    app.kubernetes.io/part-of: uptime-kuma
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: uptime-kuma
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: uptime-kuma
+        app.kubernetes.io/part-of: uptime-kuma
+    spec:
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: uptime-kuma
+          image: louislam/uptime-kuma@sha256:3d632903e6af34139a37f18055c4f1bfd9b7205ae1138f1e5e8940ddc1d176f9
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: TZ
+              value: Europe/Paris
+            - name: UPTIME_KUMA_IS_CONTAINER
+              value: "1"
+          ports:
+            - name: http
+              containerPort: 3001
+              protocol: TCP
+          volumeMounts:
+            - name: data
+              mountPath: /app/data
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 6
+          livenessProbe:
+            httpGet:
+              path: /
+              port: http
+            initialDelaySeconds: 60
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 50m
+              memory: 256Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: kuma-data

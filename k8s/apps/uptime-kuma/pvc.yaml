@@ -1,0 +1,28 @@
+# PVC Uptime Kuma — kuma.db (SQLite, ~66 Mo + WAL) + screenshots/ + upload/ +
+# docker-tls/ + error.log.
+#
+# storageClass `local-path` (provisioner rancher.io/local-path), 2Gi.
+# ATTENTION : `WaitForFirstConsumer` — le PV n'est créé qu'au premier pod qui
+# monte ce PVC. La copie des données se fait donc via un pod temporaire
+# (busybox `kuma-data-copy`) monté sur ce PVC, AVANT la sync ArgoCD.
+#
+# Source : le volume Docker NOMMÉ `uptime-kuma_uptime_kuma_data`
+# (/var/lib/docker/volumes/uptime-kuma_uptime_kuma_data/_data). Le compose
+# déclare `uptime_kuma_data` mais le project name (`uptime-kuma`) a préfixé le
+# volume réel. Ce volume n'est PAS supprimé par la migration : il reste le
+# filet de rollback (docker compose down sans -v).
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: kuma-data
+  namespace: uptime-kuma
+  labels:
+    app.kubernetes.io/name: uptime-kuma
+    app.kubernetes.io/part-of: uptime-kuma
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 2Gi
