@@ -1,0 +1,28 @@
+# IngressRoute FreshRSS — entryPoint `web` (HTTP interne du Traefik k3s).
+#
+# Chaîne publique :
+#   Internet → Traefik Docker (80/443, TLS LE myresolver, middleware
+#   authentik-auth@docker, carrier socat `freshrss-carrier`) → TCP
+#   10.43.186.239:8080 (Service `traefik`, ns traefik) → cette IngressRoute
+#   → Service freshrss:80.
+#
+# Pas de `tls` ici : le TLS public est terminé par le Traefik Docker, comme
+# pour argocd.cavydev.com (k8s/system/argocd/route/ingressroute.yaml).
+# Namespace identique au Service ciblé (Traefik allowCrossNamespace: false).
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: freshrss
+  namespace: freshrss
+  labels:
+    app.kubernetes.io/name: freshrss
+    app.kubernetes.io/part-of: freshrss
+spec:
+  entryPoints:
+    - web
+  routes:
+    - match: Host(`freshrss.cavydev.com`)
+      kind: Rule
+      services:
+        - name: freshrss
+          port: 80

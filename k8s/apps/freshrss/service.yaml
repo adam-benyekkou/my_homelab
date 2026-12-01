@@ -1,0 +1,18 @@
+# Service interne FreshRSS — cible de l'IngressRoute `web` (Traefik in-cluster).
+apiVersion: v1
+kind: Service
+metadata:
+  name: freshrss
+  namespace: freshrss
+  labels:
+    app.kubernetes.io/name: freshrss
+    app.kubernetes.io/part-of: freshrss
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: freshrss
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+      protocol: TCP

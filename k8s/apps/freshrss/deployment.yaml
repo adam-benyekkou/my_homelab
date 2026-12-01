@@ -1,0 +1,81 @@
+# Deployment FreshRSS.
+#
+# Image : digest exact de l'image qui tournait sous Docker Compose
+# (freshrss/freshrss:latest = 1.28.0, org.opencontainers.image.version,
+#  build 2025-12-24, révision fdd8282). `latest` n'est PAS utilisé : le tag
+#  flottant est remplacé par le digest pour une reproductibilité stricte.
+#
+# Utilisateur : l'image officielle démarre en root puis Apache/cron tournent en
+#  www-data (uid 33) — identique au conteneur Docker d'origine (`docker top`
+#  le 2026-12-01). On conserve ce comportement (pas de runAsUser) et on ajoute
+#  `fsGroup: 33` pour que les fichiers copiés depuis le bind mount (uid 1000,
+#  gid 33) restent accessibles en écriture au groupe www-data.
+#
+# Probes : FreshRSS répond 302 vers /i/ (login) sur `/` sans session ; kubelet
+#  considère 2xx/3xx comme succès.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: freshrss
+  namespace: freshrss
+  labels:
+    app.kubernetes.io/name: freshrss
+    app.kubernetes.io/part-of: freshrss
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: freshrss
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: freshrss
+        app.kubernetes.io/part-of: freshrss
+    spec:
+      securityContext:
+        fsGroup: 33
+      containers:
+        - name: freshrss
+          image: freshrss/freshrss@sha256:5664f42e37e7101c824806d8f73cbc97c8f406ce043bbdb8d39d4ff1e7f2ad11
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: TZ
+              value: Europe/Paris
+            - name: CRON_MIN
+              value: "1,31"
+          ports:
+            - name: http
+              containerPort: 80
+              protocol: TCP
+          volumeMounts:
+            - name: data
+              mountPath: /var/www/FreshRSS/data
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /
+              port: http
+            initialDelaySeconds: 60
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 50m
+              memory: 256Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: freshrss-data
