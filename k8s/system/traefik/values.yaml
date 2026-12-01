@@ -13,6 +13,13 @@ deployment:
 service:
   spec:
     type: LoadBalancer
+    # Sans cette restriction, klipper-lb (servicelb de k3s) publie 8080/8443
+    # sur 0.0.0.0 et ufw ne filtre PAS ce trafic : il est DNATé vers le pod
+    # (chaîne FORWARD, que Docker laisse ouverte). Vérifié le 2026-12-01 :
+    # check-host.net joignait 46.224.199.225:8080 et :8443 depuis 3 nœuds.
+    # Loopback uniquement : accès local + port-forward, rien depuis Internet.
+    loadBalancerSourceRanges:
+      - 127.0.0.1/32
 
 ingressClass:
   enabled: true
