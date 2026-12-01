@@ -1,0 +1,46 @@
+# Application ArgoCD `system-traefik`
+#
+# Multi-source (ArgoCD >= 2.6, ici v3.6.3) :
+#   - source 1 : le chart Helm Traefik, version épinglée ;
+#   - source 2 : ce dépôt, référencé `values`, pour lire k8s/system/traefik/values.yaml.
+#
+# Namespace dédié `traefik` : Traefik in-cluster ne partage rien avec le
+# Traefik Docker, et un namespace séparé rend l'ownership ArgoCD évident.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: system-traefik
+  namespace: argocd
+  labels:
+    app.kubernetes.io/part-of: k3s-system
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  sources:
+    - repoURL: https://traefik.github.io/charts
+      chart: traefik
+      targetRevision: 42.4.3
+      helm:
+        releaseName: traefik
+        valueFiles:
+          - $values/k8s/system/traefik/values.yaml
+    - repoURL: https://github.com/adam-benyekkou/my_homelab.git
+      targetRevision: k3s-migration
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: traefik
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
+    retry:
+      limit: 5
+      backoff:
+        duration: 10s
+        factor: 2
+        maxDuration: 3m

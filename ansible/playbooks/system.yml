@@ -8,3 +8,6 @@
     - security-hardening
     - docker-runtime
     - maintenance
+    # k3s single-node : versionne l'install existante (--disable traefik).
+    # Le cluster est décrit ici, les workloads passent par ArgoCD (k8s/).
+    - k3s-server
