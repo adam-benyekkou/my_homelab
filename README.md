@@ -26,14 +26,15 @@ through the same pipeline a team would use.
 | Compute | 8 vCPU, 16 GB RAM, 75 GB SSD |
 | OS | Debian 13 (trixie), kernel 6.12 |
 | Container runtime | Docker Engine 29.x + Compose v5.0.2 (`docker compose version`) |
-| Orchestration | Docker Compose, one directory per stack |
+| Orchestration | Docker Compose (system and edge stacks) + K3s (app workloads) |
+| GitOps | ArgoCD on a single-node K3s cluster, manifests in k8s/ |
 | Ingress | Traefik v2.11 (HTTP→HTTPS redirect, ACME TLS-ALPN) |
 | Identity | Authentik 2024.12 (forward-auth on Traefik) |
 | Secrets | HashiCorp Vault (app secrets) + Ansible Vault (deploy secrets) |
-| Observability | Prometheus, Grafana, Loki, Promtail, cAdvisor, node-exporter, Alertmanager, Uptime Kuma |
+| Observability | Prometheus, Grafana, Loki, Promtail, cAdvisor, node-exporter, Alertmanager, Uptime Kuma (K3s) |
 | Backups | restic → Backblaze B2, daily 03:30, `--keep-last 7` |
 | Host firewall | UFW + Fail2ban, unattended security upgrades |
-| Last audit | 2026-11-28 (live inventory, container labels, volumes, cron) |
+| Last audit | 2026-12-02 (K3s migration inventory) |
 
 ---
 
@@ -53,9 +54,9 @@ flowchart TD
     AK --- AKRD["Redis"]
 
     TR --> EDGE["Edge and ops - Traefik dashboard, Dockge, Grafana"]
-    TR --> APPS["Applications - FreshRSS, Homarr, WordPress"]
+    TR --> APPS["Applications - WordPress"]
+    TR -->|"docker-to-k3s carriers"| K3S["K3s cluster - FreshRSS, Homarr, SearXNG, Uptime Kuma, ArgoCD"]
     TR --> TOOLS["Project demos - Sible, Whisp, Portfolio, Mobility, Dredge"]
-    TR --> MON["Status page - Uptime Kuma"]
 
     subgraph DATA["Persistent data"]
         MDB["MariaDB 11 - WordPress"]
@@ -63,7 +64,6 @@ flowchart TD
     end
 
     APPS --> MDB
-    MON --> VOLS
     EDGE --> VOLS
 
     subgraph OBS["Observability - internal only"]
@@ -105,7 +105,6 @@ outside the host except SSH (22), 80 and 443.
 | Whisp | Secret-sharing app | `ghcr.io/<your-gh-org>/whisp-secret` | 8000 | public |
 | Sible | Ansible orchestration UI | `ghcr.io/<your-gh-org>/sible` | 8000 | public |
 | Dockge | Compose stack manager | `louislam/dockge:1` | 5001 | SSO |
-| Homarr | Dashboard and bookmarks | `ghcr.io/ajnart/homarr` | 7575 | SSO |
 | Grafana | Dashboards | `grafana/grafana` | 3000 | SSO |
 | Prometheus | Metrics TSDB (7 d / 5 GB cap) | `prom/prometheus` | 9090 | internal |
 | Alertmanager | Alert routing to Telegram | `prom/alertmanager:v0.35.0` | 9093 | loopback only |
@@ -113,14 +112,22 @@ outside the host except SSH (22), 80 and 443.
 | Promtail | Log shipper (Docker SD) | `grafana/promtail:2.9.3` | 9080 | internal |
 | cAdvisor | Container metrics | `gcr.io/cadvisor/cadvisor` | 8080 | internal |
 | node-exporter | Host metrics | `prom/node-exporter` | 9100 | internal |
-| Uptime Kuma | Uptime checks and status page | `louislam/uptime-kuma` | 3001 | public |
 | WordPress | Blog | `wordpress:latest` | 80 | public |
 | MariaDB | Database for WordPress | `mariadb:11` | 3306 | internal |
-| FreshRSS | RSS reader | `freshrss/freshrss` | 80 | SSO |
-| SearXNG | Meta search engine | `searxng/searxng` | 8080 (host 8888) | loopback only |
 | Portfolio | Angular site behind nginx | `ghcr.io/<your-gh-org>/my-portfolio` | 80 | public |
 | Mobility demo | Flask app | `ghcr.io/<your-gh-org>/mobility-arep-internship` | 8050 | public |
 | Dredge demo | FastAPI demo | `ghcr.io/<your-gh-org>/dredge-demo` | 8000 | public (see §10) |
+
+### K3s workloads (ArgoCD)
+
+| Workload | Namespace | Manifests | Exposed by |
+| :--- | :--- | :--- | :--- |
+| FreshRSS | `freshrss` | `k8s/apps/freshrss` | `freshrss-carrier` -> Docker Traefik |
+| Homarr | `homarr` | `k8s/apps/homarr` | `homarr-carrier` -> Docker Traefik |
+| SearXNG | `searxng` | `k8s/apps/searxng` | `searxng-carrier` -> Docker Traefik |
+| Uptime Kuma + docker-gateway | `uptime-kuma` | `k8s/apps/uptime-kuma` | `kuma-carrier` -> Docker Traefik |
+| ArgoCD | `argocd` | `k8s/system/argocd` | `argocd-carrier` -> Docker Traefik |
+| Traefik (cluster) | `traefik` | `k8s/system/traefik` | none (ingress) |
 
 Health of the whole node is visible on Uptime Kuma; metrics and alerts stay internal by design,
 so the monitoring plane cannot be used as a foothold.
@@ -145,23 +152,25 @@ so the monitoring plane cannot be used as a foothold.
 │   └── roles/                 # docker-runtime, maintenance, security-hardening,
 │                              # system-essentials, vault-secrets
 ├── scripts/                   # setup_infra.sh (stack skeleton), get-docker.sh
-└── stacks/                    # one directory per Compose stack
-    ├── authentik/             # SSO
-    ├── blog/                  # WordPress + MariaDB
-    ├── code-server/           # remote IDE (defined, not deployed)
-    ├── dockge/
-    ├── freshrss/
-    ├── greenroots/            # e-commerce project (defined, not deployed)
-    ├── homarr/
-    ├── mobility-arep-internship/
-    ├── monitoring/            # Prometheus, Grafana, Loki, Promtail, cAdvisor, Alertmanager
-    ├── my-portfolio/
-    ├── n8n/                   # workflow automation (app commented out, see §9)
-    ├── sible/
-    ├── traefik/
-    ├── uptime-kuma/
-    ├── vault/
-    └── whisp/
+├── stacks/                    # one directory per Compose stack
+│   ├── authentik/             # SSO
+│   ├── blog/                  # WordPress + MariaDB
+│   ├── code-server/           # remote IDE (defined, not deployed)
+│   ├── dockge/
+│   ├── freshrss/              # data only - compose archived (K3s)
+│   ├── greenroots/            # e-commerce project (defined, not deployed)
+│   ├── homarr/                # data only - compose archived (K3s)
+│   ├── mobility-arep-internship/
+│   ├── monitoring/            # Prometheus, Grafana, Loki, Promtail, cAdvisor, Alertmanager
+│   ├── my-portfolio/
+│   ├── n8n/                   # workflow automation (app commented out, see §9)
+│   ├── sible/
+│   ├── traefik/
+│   ├── uptime-kuma/           # data only - compose archived (K3s)
+│   ├── vault/
+│   └── whisp/
+├── k8s/                       # K3s manifests (apps + system), synced by ArgoCD
+└── stacks_archive/            # archived Compose stacks (rollback reference)
 ```
 
 ### Ansible — périmètre réel
@@ -234,8 +243,7 @@ ansible-playbook playbooks/site.yml --check --diff
   unauthenticated router to avoid redirect loops.
 - The Docker socket is mounted **read-only** into Traefik, with `no-new-privileges`.
 - Host-published ports across the node: `22`, `80`, `443`, plus loopback
-  bindings for Vault (`127.0.0.1:8210`), Alertmanager (`127.0.0.1:9093`) and SearXNG
-  (`127.0.0.1:8888`).
+  bindings for Vault (`127.0.0.1:8210`) and Alertmanager (`127.0.0.1:9093`).
 
 ---
 
@@ -365,8 +373,9 @@ An audit that only lists successes is useless, so:
   `cpx42`, `debian-13`, `nbg1`) and attaches it through an `import` block; it must never
   recreate the host. Delete and rebuild protection default to on, and the Hetzner firewall is
   optional (`enable_firewall = false`, ports set by `allowed_inbound_tcp`).
-- **SearXNG is unmanaged.** It runs outside Compose (`docker run`, loopback only) and is
-  therefore not reproducible from this repository.
+- **FreshRSS, Homarr, SearXNG and Uptime Kuma moved to the K3s cluster (ArgoCD).** Their
+  Compose files are archived in `stacks_archive/2026-12-02-k3s/` with data folders kept in place
+  as rollback; the old "SearXNG is unmanaged" note is obsolete.
 
 ---
 
@@ -376,8 +385,7 @@ Running on the host but absent from `stacks/`, listed for completeness rather th
 
 | Workload | Notes |
 | :--- | :--- |
-| SearXNG | Started outside Compose, loopback binding, no Traefik router |
-| `dredge-demo` | FastAPI demo running on the host; its Compose file is not in `stacks/` yet |
+| `dredge-demo` | FastAPI demo running on the host; its Compose file now lives in `stacks/dredge-demo/` (untracked) |
 | `sible-demo` | Staging variant of Sible with its own compose file, no public router |
 | Private assistant stack | Personal service on `proxy-network` behind an Authentik outpost; intentionally not published |
 
