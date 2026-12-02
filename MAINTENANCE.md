@@ -144,3 +144,7 @@ Consequence for §1 and §2 above: the live `/etc/cron.d/docker-prune` contains 
 Docker prune lines (04:15 / 04:25 / 04:35). The weekly `apt-get autoremove` and the
 `journalctl --vacuum-time=7d` rows no longer exist on the host — journald is bounded by the
 drop-in, and the package cache is handled by `unattended-upgrades` + `maintenance.yml`.
+
+## 8. Pre-commit secret scan
+
+`.git/hooks/pre-commit` → `scripts/pre-commit-secret-scan.sh`: runs Trivy secret scan on staged files and blocks on a hit; fail-open if Trivy is absent. Bypass at your own risk: `git commit --no-verify`.
