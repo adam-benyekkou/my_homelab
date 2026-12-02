@@ -5,10 +5,16 @@
 # (`-p traefik-searxng-router`) reprend le rôle de « carrier » : un conteneur
 # alpine/socat qui porte les labels Traefik et relaie le TCP vers la VIP k3s.
 #
-# Chaîne : Traefik Docker (80/443, TLS LE `myresolver`) → ce conteneur :8085
-#   → socat → 10.43.186.239:8080 (Service `traefik`, ns k3s `traefik`,
-#   entryPoint `web`) → IngressRoute `searxng` (ns searxng) → Service
-#   searxng:8080.
+# DEUX CHEMINS, un seul conteneur :
+#   1. PUBLIC (si un jour le DNS existe) :
+#      Traefik Docker (80/443, TLS LE `myresolver`) → :8085 → socat →
+#      10.43.186.239:8080 (Service `traefik`, ns k3s `traefik`, entryPoint
+#      `web`) → IngressRoute `searxng` (ns searxng) → Service searxng:8080.
+#   2. LOCAL (le chemin réellement utilisé avant migration) :
+#      127.0.0.1:8888 (publié, loopback uniquement) → :8086 → socat →
+#      10.43.161.25:8080 (ClusterIP du Service searxng, sans passer par
+#      Traefik) — donc http://127.0.0.1:8888 garde EXACTEMENT le
+#      comportement d'avant (aucun Host header requis, tunnel SSH inchangé).
 #
 # PORT 8085 : 8081=argocd, 8082=freshrss, 8083=homarr, 8084=uptime-kuma
 # (vérifié libre avant création : aucun listener).
@@ -23,7 +29,7 @@
 # l'application/provider Authentik.
 #
 # Le domaine `searx.cavydev.com` ne résout PAS aujourd'hui (pas de wildcard
-# DNS) : ce routeur est donc inerte tant que le DNS n'est pas créé.
+# DNS) : le routeur Traefik est donc inerte tant que le DNS n'est pas créé.
 #
 # Même pattern que freshrss-router.yml / argocd-router.yml (voir ces fichiers
 # pour le détail du pourquoi-ne-pas-toucher-au-projet `traefik`).
@@ -36,9 +42,17 @@ services:
       - no-new-privileges:true
     networks:
       - proxy-network
+    ports:
+      - "127.0.0.1:8888:8086"
+    # L'image alpine/socat a `socat` en ENTRYPOINT : on le remplace pour
+    # pouvoir lancer deux listeners (public 8085 + loopback 8888).
+    entrypoint:
+      - /bin/sh
+      - -c
     command:
-      - TCP-LISTEN:8085,fork,reuseaddr
-      - TCP:10.43.186.239:8080
+      - |
+        socat TCP-LISTEN:8085,fork,reuseaddr TCP:10.43.186.239:8080 &
+        exec socat TCP-LISTEN:8086,fork,reuseaddr TCP:10.43.161.25:8080
     labels:
       - "traefik.enable=true"
       - "traefik.http.routers.searxng.rule=Host(`searx.cavydev.com`)"
