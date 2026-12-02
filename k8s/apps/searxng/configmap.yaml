@@ -1,8 +1,9 @@
 # ConfigMap SearXNG — settings.yml déclaratif.
 #
 # Le conteneur Docker d'origine montait /home/hermes/searxng:/etc/searxng
-# (bind mount ; un seul fichier utile : settings.yml, 187 octets). Ce fichier
-# est reproduit ici à l'identique, À UNE EXCEPTION PRÈS :
+# (bind mount ; un seul fichier utile : settings.yml). Ce fichier reproduit
+# le contenu RÉEL du bind mount au moment de la bascule (2026-12-02 07:35,
+# shortlist moteurs validée par Adam le 01/12), À UNE EXCEPTION PRÈS :
 #
 #   `server.secret_key` N'EST PAS ICI. La valeur réelle est sortie dans un
 #   Secret Kubernetes (`searxng-secret`, créé hors Git) et injectée par la
@@ -12,6 +13,9 @@
 # ConfigMap plutôt que PVC : la configuration devient déclarative et relue en
 # revue de code. Le seul volume restant dans le conteneur est
 # /var/cache/searxng (4 Ko de cache régénérable) → emptyDir, aucun PVC.
+#
+# `limiter.toml` n'existait pas dans le bind mount d'origine : il reste absent
+# (même warning au démarrage que sous Docker).
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -23,7 +27,20 @@ metadata:
 data:
   settings.yml: |
     # https://docs.searxng.org/admin/settings/
-    use_default_settings: true
+    # Shortlist moteurs validee par Adam le 01/12/2026, appliquee le 02/12/2026.
+    use_default_settings:
+      engines:
+        keep_only:
+          - duckduckgo
+          - yandex
+          - wikipedia
+          - wikidata
+          - github
+          - stackoverflow
+          - arxiv
+          - hackernews
+          - docker hub
+          - pypi
 
     server:
       # Remplacé à l'exécution par SEARXNG_SECRET (Secret `searxng-secret`).
@@ -34,3 +51,27 @@ data:
       formats:
         - html
         - json
+
+    engines:
+      - name: duckduckgo
+        disabled: false
+        timeout: 4.0
+      - name: yandex
+        disabled: false
+        timeout: 4.0
+      - name: wikipedia
+        disabled: false
+      - name: wikidata
+        disabled: false
+      - name: github
+        disabled: false
+      - name: stackoverflow
+        disabled: false
+      - name: arxiv
+        disabled: false
+      - name: hackernews
+        disabled: false
+      - name: docker hub
+        disabled: false
+      - name: pypi
+        disabled: false

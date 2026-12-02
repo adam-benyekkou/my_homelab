@@ -38,7 +38,7 @@ spec:
       annotations:
         # Redémarre le pod quand settings.yml change (un subPath n'est pas
         # rafraîchi automatiquement par kubelet).
-        checksum/settings: "settings-2026-12-02-1"
+        checksum/settings: "settings-2026-12-02-2"
     spec:
       securityContext:
         fsGroup: 977
