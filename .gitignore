@@ -103,3 +103,13 @@ yarn.lock
 *.jpeg
 *.svg
 *.gif
+
+# ==========================================
+# 6. BACKUPS & LOCAL SECRETS (2026-12-02)
+# ==========================================
+# Local backup copies (*.bak, *.bak-<tag>-<date>)
+*.bak*
+*.bak-*
+# Monitoring runtime secrets and backup dirs
+stacks/monitoring/secrets/
+stacks/monitoring/backup-*
