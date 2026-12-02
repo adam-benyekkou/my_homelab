@@ -1,0 +1,8 @@
+# Namespace SearXNG — cible de la migration Docker → k3s.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: searxng
+  labels:
+    app.kubernetes.io/name: searxng
+    app.kubernetes.io/part-of: searxng

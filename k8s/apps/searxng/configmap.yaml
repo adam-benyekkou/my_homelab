@@ -1,0 +1,36 @@
+# ConfigMap SearXNG — settings.yml déclaratif.
+#
+# Le conteneur Docker d'origine montait /home/hermes/searxng:/etc/searxng
+# (bind mount ; un seul fichier utile : settings.yml, 187 octets). Ce fichier
+# est reproduit ici à l'identique, À UNE EXCEPTION PRÈS :
+#
+#   `server.secret_key` N'EST PAS ICI. La valeur réelle est sortie dans un
+#   Secret Kubernetes (`searxng-secret`, créé hors Git) et injectée par la
+#   variable d'environnement `SEARXNG_SECRET`, que SearXNG applique en
+#   surcharge de settings.yml. La clé ci-dessous est un placeholder inerte.
+#
+# ConfigMap plutôt que PVC : la configuration devient déclarative et relue en
+# revue de code. Le seul volume restant dans le conteneur est
+# /var/cache/searxng (4 Ko de cache régénérable) → emptyDir, aucun PVC.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: searxng-settings
+  namespace: searxng
+  labels:
+    app.kubernetes.io/name: searxng
+    app.kubernetes.io/part-of: searxng
+data:
+  settings.yml: |
+    # https://docs.searxng.org/admin/settings/
+    use_default_settings: true
+
+    server:
+      # Remplacé à l'exécution par SEARXNG_SECRET (Secret `searxng-secret`).
+      secret_key: "PLACEHOLDER_OVERRIDDEN_BY_SEARXNG_SECRET"
+      image_proxy: true
+
+    search:
+      formats:
+        - html
+        - json

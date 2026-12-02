@@ -1,0 +1,32 @@
+# IngressRoute SearXNG — entryPoint `web` (HTTP interne du Traefik k3s).
+#
+# Chaîne publique (si, et seulement si, un enregistrement DNS existe) :
+#   Internet → Traefik Docker (80/443, TLS LE myresolver) → carrier socat
+#   `searxng-carrier` → TCP 10.43.186.239:8080 (Service `traefik`, ns traefik)
+#   → cette IngressRoute → Service searxng:8080.
+#
+# Pas de `tls` ici : le TLS public est terminé par le Traefik Docker, comme
+# pour freshrss/homarr.
+#
+# RAPPEL D'ÉTAT : avant migration, SearXNG n'était PAS publié — conteneur
+# lancé hors Compose, bind 127.0.0.1:8888, aucun routeur Traefik, aucun
+# enregistrement DNS `searx.cavydev.com`. Cette route est donc déclarative et
+# inerte tant qu'Adam n'ajoute pas le DNS (et un provider Proxy Authentik,
+# qui n'existe pas encore — voir le rapport de migration).
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: searxng
+  namespace: searxng
+  labels:
+    app.kubernetes.io/name: searxng
+    app.kubernetes.io/part-of: searxng
+spec:
+  entryPoints:
+    - web
+  routes:
+    - match: Host(`searx.cavydev.com`)
+      kind: Rule
+      services:
+        - name: searxng
+          port: 8080

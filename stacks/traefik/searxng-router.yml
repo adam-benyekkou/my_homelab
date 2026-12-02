@@ -1,0 +1,52 @@
+# searxng-router.yml — Traefik Docker → SearXNG (k3s)
+#
+# POURQUOI CE FICHIER SÉPARÉ : le conteneur Docker `searxng` a été migré dans
+# k3s ; il n'existe plus côté Docker. Ce projet compose AUTONOME
+# (`-p traefik-searxng-router`) reprend le rôle de « carrier » : un conteneur
+# alpine/socat qui porte les labels Traefik et relaie le TCP vers la VIP k3s.
+#
+# Chaîne : Traefik Docker (80/443, TLS LE `myresolver`) → ce conteneur :8085
+#   → socat → 10.43.186.239:8080 (Service `traefik`, ns k3s `traefik`,
+#   entryPoint `web`) → IngressRoute `searxng` (ns searxng) → Service
+#   searxng:8080.
+#
+# PORT 8085 : 8081=argocd, 8082=freshrss, 8083=homarr, 8084=uptime-kuma
+# (vérifié libre avant création : aucun listener).
+#
+# MIDDLEWARE : AUCUN — et c'est volontaire. Le conteneur SearXNG d'origine
+# n'avait aucun label Traefik (bind 127.0.0.1:8888, privé, accessible
+# uniquement par tunnel SSH), donc il n'y a pas de chaîne d'authentification à
+# reproduire. Ajouter `authentik-auth@docker` ici produirait un 403 : aucun
+# provider Proxy « searx.cavydev.com » n'existe dans Authentik (vérifié en base
+# le 2026-12-02). Voir le rapport de migration : rendre SearXNG public exige
+# d'abord un enregistrement DNS `searx.cavydev.com` ET la création de
+# l'application/provider Authentik.
+#
+# Le domaine `searx.cavydev.com` ne résout PAS aujourd'hui (pas de wildcard
+# DNS) : ce routeur est donc inerte tant que le DNS n'est pas créé.
+#
+# Même pattern que freshrss-router.yml / argocd-router.yml (voir ces fichiers
+# pour le détail du pourquoi-ne-pas-toucher-au-projet `traefik`).
+services:
+  searxng-carrier:
+    image: alpine/socat:1.8.1.3
+    container_name: searxng-carrier
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - proxy-network
+    command:
+      - TCP-LISTEN:8085,fork,reuseaddr
+      - TCP:10.43.186.239:8080
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.searxng.rule=Host(`searx.cavydev.com`)"
+      - "traefik.http.routers.searxng.entrypoints=websecure"
+      - "traefik.http.routers.searxng.tls.certresolver=myresolver"
+      - "traefik.http.routers.searxng.service=searxng-gw"
+      - "traefik.http.services.searxng-gw.loadbalancer.server.port=8085"
+
+networks:
+  proxy-network:
+    external: true

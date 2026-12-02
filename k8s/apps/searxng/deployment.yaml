@@ -1,0 +1,97 @@
+# Deployment SearXNG.
+#
+# Image : digest exact de l'image qui tournait sous Docker
+# (`searxng/searxng:2026.11.9-57ff753ad`, révision upstream 57ff753ad, build
+#  2026-11-09). Le tag est remplacé par le digest pour une reproductibilité
+#  stricte, comme pour freshrss/homarr.
+#
+# Utilisateur : l'entrypoint démarre en root puis Granian sert l'app sous
+#  l'utilisateur `searxng` (uid 977, présent dans l'image). On conserve ce
+#  comportement (pas de runAsUser) et on ajoute `fsGroup: 977` pour que le
+#  volume de cache reste inscriptible par le worker.
+#
+# Config : settings.yml monté en subPath depuis le ConfigMap `searxng-settings`
+#  (le reste de /etc/searxng reste celui de l'image). Le secret_key vient de
+#  l'env SEARXNG_SECRET (Secret `searxng-secret`, hors Git).
+#
+# Probes : /healthz répond 200 (vérifié sur le conteneur Docker avant bascule).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: searxng
+  namespace: searxng
+  labels:
+    app.kubernetes.io/name: searxng
+    app.kubernetes.io/part-of: searxng
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: searxng
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: searxng
+        app.kubernetes.io/part-of: searxng
+      annotations:
+        # Redémarre le pod quand settings.yml change (un subPath n'est pas
+        # rafraîchi automatiquement par kubelet).
+        checksum/settings: "settings-2026-12-02-1"
+    spec:
+      securityContext:
+        fsGroup: 977
+      containers:
+        - name: searxng
+          image: searxng/searxng@sha256:287af61f1a13e86d02974fcde91a3413a9945788de38b61ffbc491d81a19bcc2
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: TZ
+              value: Europe/Paris
+            - name: SEARXNG_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: searxng-secret
+                  key: secret-key
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+          volumeMounts:
+            - name: settings
+              mountPath: /etc/searxng/settings.yml
+              subPath: settings.yml
+              readOnly: true
+            - name: cache
+              mountPath: /var/cache/searxng
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 30
+            periodSeconds: 20
+            timeoutSeconds: 3
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+      volumes:
+        - name: settings
+          configMap:
+            name: searxng-settings
+        - name: cache
+          emptyDir:
+            sizeLimit: 256Mi

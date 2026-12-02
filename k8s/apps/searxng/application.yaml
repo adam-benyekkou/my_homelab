@@ -1,0 +1,32 @@
+# Application ArgoCD `system-searxng`
+#
+# Mono-source : ce dépôt, branche main, chemin `k8s/apps/searxng`.
+#
+# SYNCHRONISATION MANUELLE ASSUMÉE : aucun `automated`, aucun `retry`.
+# Un git push ne déploie rien ; la sync est un geste explicite
+# (`kubectl patch ... operation.sync`), comme pour system-argocd-route.
+#
+# `CreateNamespace=true` : le namespace `searxng` est déclaré dans
+# namespace.yaml mais l'option garantit la création même si l'ordre des
+# ressources change.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: system-searxng
+  namespace: argocd
+  labels:
+    app.kubernetes.io/part-of: searxng
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/adam-benyekkou/my_homelab.git
+    targetRevision: main
+    path: k8s/apps/searxng
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: searxng
+  syncPolicy:
+    syncOptions:
+      - CreateNamespace=true
