@@ -1,0 +1,110 @@
+# Deployment Sible — migration Docker Compose → k3s.
+#
+# Image : `sible:opti-nocli-20261127`, build local du Dockerfile de
+#  stacks/sible (version optimisée du 2026-11-27). Elle n'existe dans AUCUN
+#  registry : elle est importée dans containerd k3s depuis
+#  `docker save` (voir README du dossier). `imagePullPolicy: IfNotPresent`
+#  fait résoudre l'image locale ; un ImagePullBackOff signale que l'import
+#  n'a pas eu lieu.
+#
+# Utilisateur : l'image tourne en `sible` (uid 1000, gid 1000). Les deux
+#  binds hôte appartiennent à cavydev:1000, donc runAsUser/runAsGroup 1000
+#  donnent l'écriture directe, sans chown. `fsGroup: 1000` couvre les
+#  fichiers créés par le pod.
+#
+# Volumes : hostPath, PAS de PVC. Les données restent à leur emplacement
+#  d'origine (/opt/infrastructure/stacks/sible/data) : aucun déplacement,
+#  le conteneur Docker arrêté peut être relancé en rollback immédiat.
+#
+# Secret : `sible-secret` (namespace sible) contient SIBLE_SECRET_KEY.
+#  Il est créé hors dépôt (kubectl create secret) : le .env est ignoré par
+#  git et n'est jamais commité.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: sible
+  namespace: sible
+  labels:
+    app.kubernetes.io/name: sible
+    app.kubernetes.io/part-of: sible
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: sible
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: sible
+        app.kubernetes.io/part-of: sible
+    spec:
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        runAsNonRoot: true
+      containers:
+        - name: sible
+          image: sible:opti-nocli-20261127
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+          env:
+            - name: TZ
+              value: Europe/Paris
+            - name: SIBLE_PORT
+              value: "8000"
+            - name: SIBLE_INFRA_PATH
+              value: /opt/infrastructure/ansible
+            - name: SIBLE_HOST_INFRA_PATH
+              value: /opt/infrastructure/ansible
+            - name: SIBLE_USE_DOCKER
+              value: "False"
+            - name: SIBLE_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: sible-secret
+                  key: SIBLE_SECRET_KEY
+          ports:
+            - name: http
+              containerPort: 8000
+              protocol: TCP
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: ansible
+              mountPath: /opt/infrastructure/ansible
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 30
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+      volumes:
+        - name: data
+          hostPath:
+            path: /opt/infrastructure/stacks/sible/data
+            type: Directory
+        - name: ansible
+          hostPath:
+            path: /opt/infrastructure/ansible
+            type: Directory

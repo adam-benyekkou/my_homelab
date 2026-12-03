@@ -1,0 +1,31 @@
+# Application ArgoCD `system-sible`
+#
+# Mono-source : ce dépôt, branche main, chemin `k8s/apps/sible`.
+# Synchronisation MANUELLE (aucun `automated`), comme system-freshrss :
+# un git push ne déploie rien, la sync est un geste explicite.
+#
+# Pré-requis avant sync :
+#   1. image `sible:opti-nocli-20261127` importée dans containerd k3s ;
+#   2. Secret `sible-secret` (SIBLE_SECRET_KEY) créé dans le namespace sible ;
+#   3. branche feat/k3s-sible-20261203 fusionnée dans main.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: system-sible
+  namespace: argocd
+  labels:
+    app.kubernetes.io/part-of: sible
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/adam-benyekkou/my_homelab.git
+    targetRevision: main
+    path: k8s/apps/sible
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: sible
+  syncPolicy:
+    syncOptions:
+      - CreateNamespace=true

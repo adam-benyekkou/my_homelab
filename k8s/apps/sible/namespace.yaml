@@ -1,0 +1,8 @@
+# Namespace Sible — cible de la migration Docker Compose → k3s.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: sible
+  labels:
+    app.kubernetes.io/name: sible
+    app.kubernetes.io/part-of: sible
