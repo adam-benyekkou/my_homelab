@@ -1,0 +1,29 @@
+# IngressRoute Dredge Demo — entryPoint `web` (HTTP interne du Traefik k3s).
+#
+# Chaîne publique :
+#   Internet → Traefik Docker (80/443, TLS LE myresolver, sans middleware
+#   authentik — le compose d'origine n'en avait pas) → carrier socat
+#   `dredge-carrier` (stacks/traefik/dredge-router.yml) → TCP
+#   10.43.186.239:8080 (Service `traefik`, ns traefik, entryPoint web) →
+#   cette IngressRoute → Service dredge-demo:8000.
+#
+# Pas de `tls` ici : le TLS public est terminé par le Traefik Docker, qui
+# continue de servir *.cavydev.com via le certresolver myresolver (rien à
+# changer côté certificat). Même pattern que k8s/apps/sible/ingressroute.yaml.
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: dredge-demo
+  namespace: dredge-demo
+  labels:
+    app.kubernetes.io/name: dredge-demo
+    app.kubernetes.io/part-of: dredge-demo
+spec:
+  entryPoints:
+    - web
+  routes:
+    - match: Host(`dredge-demo.cavydev.com`)
+      kind: Rule
+      services:
+        - name: dredge-demo
+          port: 8000

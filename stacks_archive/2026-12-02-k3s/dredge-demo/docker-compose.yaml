@@ -1,0 +1,18 @@
+services:
+  dredge-demo:
+    image: ghcr.io/adam-benyekkou/dredge-demo:latest
+    container_name: dredge-demo
+    restart: unless-stopped
+    networks:
+      - proxy-network
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=proxy-network
+      - traefik.http.routers.dredge.rule=Host(`dredge-demo.cavydev.com`)
+      - traefik.http.routers.dredge.entrypoints=websecure
+      - traefik.http.routers.dredge.tls.certresolver=myresolver
+      - traefik.http.services.dredge.loadbalancer.server.port=8000
+
+networks:
+  proxy-network:
+    external: true

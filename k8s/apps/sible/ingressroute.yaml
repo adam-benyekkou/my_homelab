@@ -1,0 +1,28 @@
+# IngressRoute Sible — entryPoint `web` (HTTP interne du Traefik k3s).
+#
+# Chaîne publique :
+#   Internet → Traefik Docker (80/443, TLS LE myresolver, sans middleware
+#   authentik — le compose d'origine n'en avait pas) → carrier socat
+#   `sible-carrier` (stacks/traefik/sible-router.yml) → TCP
+#   10.43.186.239:8080 (Service `traefik`, ns traefik, entryPoint web) →
+#   cette IngressRoute → Service sible:80.
+#
+# Pas de `tls` ici : le TLS public est terminé par le Traefik Docker.
+# Même pattern que k8s/apps/freshrss/ingressroute.yaml.
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: sible
+  namespace: sible
+  labels:
+    app.kubernetes.io/name: sible
+    app.kubernetes.io/part-of: sible
+spec:
+  entryPoints:
+    - web
+  routes:
+    - match: Host(`sible.cavydev.com`)
+      kind: Rule
+      services:
+        - name: sible
+          port: 80

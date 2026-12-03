@@ -1,0 +1,76 @@
+# Deployment Dredge Demo — migration Docker Compose → k3s.
+#
+# Image : ghcr.io/adam-benyekkou/dredge-demo:latest, l'EXACTE image qui
+#  tournait sous Docker Compose (le compose n'épingle pas de digest).
+#  Contrairement à sible (build local, import containerd), cette image vient
+#  de GHCR : k3s la pull directement. Aucun `ctr import` n'est nécessaire.
+#
+# Utilisateur : l'image tourne sous l'utilisateur `dredge` (non-root). Rien à
+#  écrire sur disque : le service est STATELESS, aucun volume, aucun .env.
+#
+# Probes : /health répond 200 — même endpoint que le HEALTHCHECK de l'image
+#  Docker (vérifié sur le conteneur Docker avant bascule).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: dredge-demo
+  namespace: dredge-demo
+  labels:
+    app.kubernetes.io/name: dredge-demo
+    app.kubernetes.io/part-of: dredge-demo
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: dredge-demo
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: dredge-demo
+        app.kubernetes.io/part-of: dredge-demo
+    spec:
+      # L'image déclare `USER dredge` (NON numérique) : `runAsNonRoot` seul est
+      #  refusé par kubelet (« cannot verify user is non-root »), d'où l'uid/gid
+      #  explicites. Valeurs relevées dans l'image : uid=999(dredge) gid=998(dredge).
+      securityContext:
+        runAsUser: 999
+        runAsGroup: 998
+        runAsNonRoot: true
+      containers:
+        - name: dredge-demo
+          image: ghcr.io/adam-benyekkou/dredge-demo:latest
+          imagePullPolicy: Always
+          securityContext:
+            allowPrivilegeEscalation: false
+          env:
+            - name: TZ
+              value: Europe/Paris
+          ports:
+            - name: http
+              containerPort: 8000
+              protocol: TCP
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 30
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi

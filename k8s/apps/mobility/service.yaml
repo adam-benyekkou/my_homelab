@@ -1,0 +1,18 @@
+# Service interne Mobility — cible de l'IngressRoute `web` (Traefik in-cluster).
+apiVersion: v1
+kind: Service
+metadata:
+  name: mobility
+  namespace: mobility
+  labels:
+    app.kubernetes.io/name: mobility
+    app.kubernetes.io/part-of: mobility
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: mobility
+  ports:
+    - name: http
+      port: 8050
+      targetPort: http
+      protocol: TCP

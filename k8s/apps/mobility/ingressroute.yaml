@@ -1,0 +1,27 @@
+# IngressRoute Mobility — entryPoint `web` (HTTP interne du Traefik k3s).
+#
+# Chaîne publique :
+#   Internet → Traefik Docker (80/443, TLS LE myresolver, sans middleware
+#   authentik — le compose d'origine n'en avait pas) → carrier socat
+#   `mobility-carrier` (stacks/traefik/mobility-router.yml) → TCP
+#   10.43.186.239:8080 (Service `traefik`, ns traefik, entryPoint web) →
+#   cette IngressRoute → Service mobility:8050.
+#
+# Pas de `tls` ici : le TLS public est terminé par le Traefik Docker.
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: mobility
+  namespace: mobility
+  labels:
+    app.kubernetes.io/name: mobility
+    app.kubernetes.io/part-of: mobility
+spec:
+  entryPoints:
+    - web
+  routes:
+    - match: Host(`mobility.cavydev.com`)
+      kind: Rule
+      services:
+        - name: mobility
+          port: 8050

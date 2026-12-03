@@ -1,0 +1,43 @@
+# mobility-router.yml — Traefik Docker → Mobility (k3s)
+#
+# POURQUOI CE FICHIER SÉPARÉ : le conteneur Docker `mobility-app` portait
+# lui-même les labels Traefik (routeur `mobility`, placeholder
+# `mobility.<your-domain>`). Une fois migré dans k3s, il n'existe plus : ce
+# projet compose AUTONOME (`-p traefik-mobility-router`) reprend le rôle de
+# « carrier » : un conteneur alpine/socat qui porte les labels Traefik et
+# relaie le TCP vers la VIP k3s.
+#
+# Chaîne : Traefik Docker (80/443, TLS LE `myresolver`) → ce conteneur :8091
+#   → socat → 10.43.186.239:8080 (Service `traefik`, ns k3s `traefik`,
+#   entryPoint `web`) → IngressRoute `mobility` (ns mobility) → Service
+#   mobility:8050.
+#
+# Middleware : AUCUN. Le compose d'origine n'avait pas `authentik-auth@docker`
+# — on conserve exactement la même exposition.
+#
+# Même pattern que sible-router.yml. Ports déjà pris : 8081 argocd, 8082
+# freshrss, 8083 homarr, 8084 kuma, 8086 searxng, 8087 sible, 8088 dredge
+# (natalya-* : 8888, hors k3s) → 8091 pour mobility (relevé le 03/12).
+services:
+  mobility-carrier:
+    image: alpine/socat:1.8.1.3
+    container_name: mobility-carrier
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - proxy-network
+    command:
+      - TCP-LISTEN:8091,fork,reuseaddr
+      - TCP:10.43.186.239:8080
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.mobility.rule=Host(`mobility.cavydev.com`)"
+      - "traefik.http.routers.mobility.entrypoints=websecure"
+      - "traefik.http.routers.mobility.tls.certresolver=myresolver"
+      - "traefik.http.routers.mobility.service=mobility-gw"
+      - "traefik.http.services.mobility-gw.loadbalancer.server.port=8091"
+
+networks:
+  proxy-network:
+    external: true

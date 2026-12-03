@@ -1,0 +1,297 @@
+# Deployments GreenRoots — migration Docker Compose → k3s.
+#
+# Images : `cavydev/greenroots-backend:latest` et
+# `cavydev/greenroots-frontend:latest`, publiées sur Docker Hub (mêmes images
+# que le compose d'origine). `imagePullPolicy: Always` car le tag `latest`
+# flotte : un redémarrage récupère la dernière publication.
+#
+# Ordre de bascule : appliquer ce fichier APRÈS que le Deployment postgres soit
+# Running (le backend se connecte à la base au démarrage).
+#
+# Secrets : le Secret `greenroots-secrets` est créé hors dépôt par kubectl
+# (voir secret-unused.yaml). Aucune valeur sensible n'est présente ici.
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: postgres
+  namespace: greenroots
+  labels:
+    app.kubernetes.io/name: greenroots-database
+    app.kubernetes.io/part-of: greenroots
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: greenroots-database
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: greenroots-database
+        app.kubernetes.io/part-of: greenroots
+    spec:
+      securityContext:
+        fsGroup: 999
+      containers:
+        - name: postgres
+          image: postgres:15
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: POSTGRES_DB
+              valueFrom:
+                secretKeyRef:
+                  name: greenroots-secrets
+                  key: POSTGRES_DB
+            - name: POSTGRES_USER
+              valueFrom:
+                secretKeyRef:
+                  name: greenroots-secrets
+                  key: POSTGRES_USER
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: greenroots-secrets
+                  key: POSTGRES_PASSWORD
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+            - name: TZ
+              value: Europe/Paris
+          ports:
+            - name: postgres
+              containerPort: 5432
+              protocol: TCP
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+            - name: initdb
+              mountPath: /docker-entrypoint-initdb.d
+              readOnly: true
+          readinessProbe:
+            exec:
+              command:
+                - sh
+                - -c
+                - pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB"
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 6
+          livenessProbe:
+            exec:
+              command:
+                - sh
+                - -c
+                - pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB"
+            initialDelaySeconds: 60
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 50m
+              memory: 256Mi
+            limits:
+              cpu: 1000m
+              memory: 1Gi
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: greenroots-postgres-data
+        - name: initdb
+          configMap:
+            name: greenroots-db-init
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: greenroots-backend
+  namespace: greenroots
+  labels:
+    app.kubernetes.io/name: greenroots-backend
+    app.kubernetes.io/part-of: greenroots
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: greenroots-backend
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: greenroots-backend
+        app.kubernetes.io/part-of: greenroots
+    spec:
+      containers:
+        - name: backend
+          image: cavydev/greenroots-backend:latest
+          imagePullPolicy: Always
+          env:
+            # Variables non secrètes — recopiées du compose d'origine.
+            - name: NODE_ENV
+              value: production
+            - name: PORT
+              value: "3001"
+            - name: POSTGRES_HOST
+              value: greenroots-database-service
+            - name: POSTGRES_PORT
+              value: "5432"
+            - name: DB_HOST
+              value: greenroots-database-service
+            - name: DB_PORT
+              value: "5432"
+            - name: TZ
+              value: Europe/Paris
+            # Valeurs secrètes — Secret créé hors dépôt.
+            - name: POSTGRES_DB
+              valueFrom:
+                secretKeyRef:
+                  name: greenroots-secrets
+                  key: POSTGRES_DB
+            - name: POSTGRES_USER
+              valueFrom:
+                secretKeyRef:
+                  name: greenroots-secrets
+                  key: POSTGRES_USER
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: greenroots-secrets
+                  key: POSTGRES_PASSWORD
+            - name: DB_USER
+              valueFrom:
+                secretKeyRef:
+                  name: greenroots-secrets
+                  key: DB_USER
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: greenroots-secrets
+                  key: DB_PASSWORD
+            - name: DB_NAME
+              valueFrom:
+                secretKeyRef:
+                  name: greenroots-secrets
+                  key: DB_NAME
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: greenroots-secrets
+                  key: DATABASE_URL
+            - name: STRIPE_PUBLIC_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: greenroots-secrets
+                  key: STRIPE_PUBLIC_KEY
+            - name: STRIPE_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: greenroots-secrets
+                  key: STRIPE_SECRET_KEY
+            - name: REDIRECT_CHECKOUT_PAGE
+              valueFrom:
+                secretKeyRef:
+                  name: greenroots-secrets
+                  key: REDIRECT_CHECKOUT_PAGE
+          ports:
+            - name: http
+              containerPort: 3001
+              protocol: TCP
+          readinessProbe:
+            # tcpSocket volontairement : le rate limiter global de l'app
+            # (100 req/15 min par IP) peut répondre 429 à /api/health, ce qui
+            # ferait échouer un probe HTTP et redémarrer le pod en boucle.
+            tcpSocket:
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 6
+          livenessProbe:
+            tcpSocket:
+              port: http
+            initialDelaySeconds: 60
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 50m
+              memory: 256Mi
+            limits:
+              cpu: 1000m
+              memory: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: greenroots-frontend
+  namespace: greenroots
+  labels:
+    app.kubernetes.io/name: greenroots-frontend
+    app.kubernetes.io/part-of: greenroots
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: greenroots-frontend
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: greenroots-frontend
+        app.kubernetes.io/part-of: greenroots
+    spec:
+      containers:
+        - name: frontend
+          image: cavydev/greenroots-frontend:latest
+          imagePullPolicy: Always
+          # L'entrypoint de l'image appelle `pnpm run start` via le shim corepack,
+          # qui tente de télécharger un pnpm absent du cache (/root/.cache) et
+          # crash en boucle sous k3s. On exécute directement le binaire serve de
+          # react-router, c'est exactement ce que fait `pnpm run start`
+          # (= `react-router-serve ./build/server/index.js`).
+          command:
+            - node
+            - node_modules/@react-router/serve/bin.js
+            - ./build/server/index.js
+          env:
+            # VITE_API_URL est une variable de BUILD, déjà figée dans l'image
+            # Docker Hub (https://greenroots.cavydev.com/api) : rien à
+            # injecter au runtime. PORT explicite car react-router-serve le lit.
+            - name: PORT
+              value: "3000"
+            - name: NODE_ENV
+              value: production
+            - name: TZ
+              value: Europe/Paris
+          ports:
+            - name: http
+              containerPort: 3000
+              protocol: TCP
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 6
+          livenessProbe:
+            httpGet:
+              path: /
+              port: http
+            initialDelaySeconds: 60
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi

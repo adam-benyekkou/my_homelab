@@ -1,0 +1,105 @@
+# Deployment Mobility — migration Docker Compose → k3s.
+#
+# Image : `cavydev/mobility-arep-internship:latest` (Docker Hub), exactement
+#  celle du compose d'origine. `imagePullPolicy: IfNotPresent` : le kubelet
+#  tire depuis Docker Hub au premier démarrage, puis réutilise le layer local.
+#
+# Commande : le compose déclarait `command: python front/app/pages/main/main.py`,
+#  ce qui n'écrase que le CMD et LAISSE l'ENTRYPOINT `/usr/local/bin/_entrypoint.sh`
+#  (activation micromamba : `source _activate_current_env.sh` puis `exec "$@"`).
+#  En Kubernetes, `command:` écraserait l'ENTRYPOINT et casserait l'activation
+#  conda → on utilise `args:`, qui écrase le CMD en conservant l'ENTRYPOINT.
+#  Comportement identique au conteneur Docker d'origine.
+#
+# Utilisateur : l'image tourne en `mambauser`, uid/gid 57439 (MAMBA_USER_ID /
+#  MAMBA_USER_GID de l'image, confirmé par les entrées du volume Docker :
+#  457/457 fichiers en 57439:57439). On fixe runAsUser/runAsGroup 57439.
+#  PAS de fsGroup : il chownerait récursivement les 1.2 GiB de données au
+#  démarrage du pod et changerait les uids préservés par la restauration.
+#
+# Volume : PVC `mobility-data` (local-path, 2Gi) monté sur
+#  /home/mambauser/.mobility — remplace le volume Docker nommé.
+#
+# Ressources : le compose demandait 6G de mémoire. La machine tourne à
+#  ~8.6/11 GiB avec 2.8 GiB de swap consommé : 6G est impossible. On alloue
+#  requests 256Mi / limits 1Gi, écart assumé et documenté dans le rapport.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mobility
+  namespace: mobility
+  labels:
+    app.kubernetes.io/name: mobility
+    app.kubernetes.io/part-of: mobility
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: mobility
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: mobility
+        app.kubernetes.io/part-of: mobility
+    spec:
+      securityContext:
+        runAsUser: 57439
+        runAsGroup: 57439
+        runAsNonRoot: true
+      containers:
+        - name: mobility
+          image: cavydev/mobility-arep-internship:latest
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+          args:
+            - python
+            - front/app/pages/main/main.py
+          env:
+            - name: TZ
+              value: Europe/Paris
+            - name: HOME
+              value: /home/mambauser
+          ports:
+            - name: http
+              containerPort: 8050
+              protocol: TCP
+          volumeMounts:
+            - name: data
+              mountPath: /home/mambauser/.mobility
+          # Démarrage lent : chargement des parquets/OSM (1.2 GiB de données).
+          startupProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 30
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /
+              port: http
+            initialDelaySeconds: 60
+            periodSeconds: 20
+            timeoutSeconds: 10
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: "1"
+              memory: 1Gi
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: mobility-data

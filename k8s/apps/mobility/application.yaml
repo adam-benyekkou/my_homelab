@@ -1,0 +1,33 @@
+# Application ArgoCD `system-mobility`
+#
+# Mono-source : ce dépôt, branche main, chemin `k8s/apps/mobility`.
+# Synchronisation MANUELLE (aucun `automated`), comme system-sible et
+# system-freshrss : un git push ne déploie rien, la sync est un geste explicite.
+#
+# Pré-requis avant sync :
+#   1. PVC `mobility-data` restauré depuis le volume Docker d'origine ;
+#   2. branche feat/k3s-sible-20261203 fusionnée dans main.
+# Le déploiement initial a été fait par `kubectl apply` (dérogation assumée,
+# la branche n'est pas sur main) : cette Application ne doit être appliquée
+# qu'après le merge, sinon elle reste en `Missing`/`OutOfSync`.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: system-mobility
+  namespace: argocd
+  labels:
+    app.kubernetes.io/part-of: mobility
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/adam-benyekkou/my_homelab.git
+    targetRevision: main
+    path: k8s/apps/mobility
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: mobility
+  syncPolicy:
+    syncOptions:
+      - CreateNamespace=true
