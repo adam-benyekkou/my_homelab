@@ -1,0 +1,25 @@
+# PVC PostgreSQL GreenRoots.
+#
+# storageClass `local-path` : provisioner rancher.io/local-path de k3s, 2Gi.
+# `WaitForFirstConsumer` : le PV n'est créé qu'au premier pod qui monte ce PVC.
+#
+# Aucune donnée Docker n'est reprise : la stack greenroots n'a JAMAIS été
+# lancée sous Compose (aucun conteneur, aucun volume `greenroots_db_data` —
+# vérifié par `docker volume ls` le 2026-12-03). La base est donc initialisée
+# pour la première fois par les scripts montés dans
+# /docker-entrypoint-initdb.d (voir configmaps.yaml).
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: greenroots-postgres-data
+  namespace: greenroots
+  labels:
+    app.kubernetes.io/name: greenroots
+    app.kubernetes.io/part-of: greenroots
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 2Gi

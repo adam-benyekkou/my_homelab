@@ -1,0 +1,68 @@
+# greenroots-router.yml — Traefik Docker → GreenRoots (k3s)
+#
+# La stack greenroots a été migrée de Docker Compose vers k3s : les conteneurs
+# `backend` et `frontend` n'existent plus, donc les labels Traefik qu'ils
+# portaient sont repris ici par deux conteneurs `carrier` alpine/socat.
+#
+# Chaîne : Internet → Traefik Docker (80/443, TLS Let's Encrypt `myresolver`)
+#   → ce projet compose → socat → ClusterIP des Services k3s :
+#     greenroots-frontend-service:3000 (ns greenroots)
+#     greenroots-backend-service:3001  (ns greenroots)
+#
+# Deux routers sur le même Host : `/api` est routé vers le backend avec une
+# priorité PLUS HAUTE (100) que le frontend (10), sinon le router frontend
+# capterait aussi /api. Pas de middleware d'authentification : le compose
+# d'origine n'en avait pas.
+#
+# Reload à chaud : labels lus par le provider Docker du Traefik existant,
+# aucun restart de Traefik nécessaire.
+#
+# ATTENTION : les cibles sont des ClusterIP. Si un Service greenroots est
+# supprimé/recréé, son IP change et il faut mettre à jour ce fichier puis
+# `docker compose -p traefik-greenroots-router up -d`.
+services:
+  greenroots-fe-carrier:
+    image: alpine/socat:1.8.1.3
+    container_name: greenroots-fe-carrier
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - proxy-network
+    command:
+      - TCP-LISTEN:8089,fork,reuseaddr
+      - TCP:10.43.34.6:3000
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=proxy-network"
+      - "traefik.http.routers.greenroots-fe.rule=Host(`greenroots.cavydev.com`)"
+      - "traefik.http.routers.greenroots-fe.entrypoints=websecure"
+      - "traefik.http.routers.greenroots-fe.tls.certresolver=myresolver"
+      - "traefik.http.routers.greenroots-fe.priority=10"
+      - "traefik.http.routers.greenroots-fe.service=greenroots-fe-gw"
+      - "traefik.http.services.greenroots-fe-gw.loadbalancer.server.port=8089"
+
+  greenroots-be-carrier:
+    image: alpine/socat:1.8.1.3
+    container_name: greenroots-be-carrier
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - proxy-network
+    command:
+      - TCP-LISTEN:8090,fork,reuseaddr
+      - TCP:10.43.46.50:3001
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=proxy-network"
+      - "traefik.http.routers.greenroots-be.rule=Host(`greenroots.cavydev.com`) && PathPrefix(`/api`)"
+      - "traefik.http.routers.greenroots-be.entrypoints=websecure"
+      - "traefik.http.routers.greenroots-be.tls.certresolver=myresolver"
+      - "traefik.http.routers.greenroots-be.priority=100"
+      - "traefik.http.routers.greenroots-be.service=greenroots-be-gw"
+      - "traefik.http.services.greenroots-be-gw.loadbalancer.server.port=8090"
+
+networks:
+  proxy-network:
+    external: true

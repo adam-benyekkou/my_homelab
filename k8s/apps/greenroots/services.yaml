@@ -1,0 +1,63 @@
+# Services internes GreenRoots — tous ClusterIP.
+#
+# Noms EXACTS attendus par le backend et par les carriers socat :
+#   greenroots-database-service : 5432 (PostgreSQL)
+#   greenroots-backend-service  : 3001 (API Express)
+#   greenroots-frontend-service : 3000 (react-router-serve)
+#
+# L'exposition publique ne passe pas par une IngressRoute : le Traefik Docker
+# relaie vers les carriers socat définis dans stacks/traefik/greenroots-router.yml.
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: greenroots-database-service
+  namespace: greenroots
+  labels:
+    app.kubernetes.io/name: greenroots-database
+    app.kubernetes.io/part-of: greenroots
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: greenroots-database
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: postgres
+      protocol: TCP
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: greenroots-backend-service
+  namespace: greenroots
+  labels:
+    app.kubernetes.io/name: greenroots-backend
+    app.kubernetes.io/part-of: greenroots
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: greenroots-backend
+  ports:
+    - name: http
+      port: 3001
+      targetPort: http
+      protocol: TCP
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: greenroots-frontend-service
+  namespace: greenroots
+  labels:
+    app.kubernetes.io/name: greenroots-frontend
+    app.kubernetes.io/part-of: greenroots
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: greenroots-frontend
+  ports:
+    - name: http
+      port: 3000
+      targetPort: http
+      protocol: TCP
