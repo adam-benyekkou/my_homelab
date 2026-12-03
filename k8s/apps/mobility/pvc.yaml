@@ -1,0 +1,27 @@
+# PVC Mobility — état utilisateur de l'app (cache + projets chargés).
+#
+# Remplace le volume Docker nommé `mobility-arep-internship_mobility_data`
+# monté sur /home/mambauser/.mobility. Contenu restauré depuis le tar du
+# volume Docker (1.2 GiB décompressé, uid/gid 57439 = mambauser dans l'image).
+#
+# Taille : le volume Docker pèse 1.20 GiB décompressé. La cible 1Gi demandée
+# est INSUFFISANTE (retaille impossible sur local-path) → 2Gi, soit ~40 % de
+# marge pour les caches GeoPandas/osmium que l'app réécrit.
+#
+# storageClass `local-path` : WaitForFirstConsumer, le PV n'est créé qu'au
+# premier pod qui monte ce PVC (pod de restauration ci-dessous).
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: mobility-data
+  namespace: mobility
+  labels:
+    app.kubernetes.io/name: mobility
+    app.kubernetes.io/part-of: mobility
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 2Gi
