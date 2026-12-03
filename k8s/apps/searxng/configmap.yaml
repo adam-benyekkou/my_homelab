@@ -16,6 +16,10 @@
 #
 # `limiter.toml` n'existait pas dans le bind mount d'origine : il reste absent
 # (même warning au démarrage que sous Docker).
+#
+# 2026-12-03 (étape 2 « Tavily principal, SearXNG repli ») : moteurs réduits à
+# la triade wikipedia / duckduckgo / brave ; brave ajouté (timeout 3.0).
+# Formats [html, json] conservés.
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -27,20 +31,14 @@ metadata:
 data:
   settings.yml: |
     # https://docs.searxng.org/admin/settings/
-    # Shortlist moteurs validee par Adam le 01/12/2026, appliquee le 02/12/2026.
+    # Shortlist reduite a 3 moteurs le 03/12/2026 (etape 2 Tavily principal,
+    # SearXNG repli) : wikipedia, duckduckgo, brave.
     use_default_settings:
       engines:
         keep_only:
-          - duckduckgo
-          - yandex
           - wikipedia
-          - wikidata
-          - github
-          - stackoverflow
-          - arxiv
-          - hackernews
-          - docker hub
-          - pypi
+          - duckduckgo
+          - brave
 
     server:
       # Remplacé à l'exécution par SEARXNG_SECRET (Secret `searxng-secret`).
@@ -53,25 +51,11 @@ data:
         - json
 
     engines:
+      - name: wikipedia
+        disabled: false
       - name: duckduckgo
         disabled: false
         timeout: 4.0
-      - name: yandex
+      - name: brave
         disabled: false
-        timeout: 4.0
-      - name: wikipedia
-        disabled: false
-      - name: wikidata
-        disabled: false
-      - name: github
-        disabled: false
-      - name: stackoverflow
-        disabled: false
-      - name: arxiv
-        disabled: false
-      - name: hackernews
-        disabled: false
-      - name: docker hub
-        disabled: false
-      - name: pypi
-        disabled: false
+        timeout: 3.0
