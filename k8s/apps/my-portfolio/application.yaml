@@ -1,0 +1,32 @@
+# Application ArgoCD `system-my-portfolio`
+#
+# Mono-source : ce dépôt, branche main, chemin `k8s/apps/my-portfolio`.
+# Synchronisation MANUELLE (aucun `automated`), comme system-sible,
+# system-freshrss et system-uptime-kuma : un git push ne déploie rien, la
+# sync est un geste explicite.
+#
+# Pré-requis avant sync :
+#   1. image `cavydev/my-portfolio:latest` tirable depuis Docker Hub
+#      (aucun import local) ;
+#   2. branche feat/k3s-portfolio-20261203 fusionnée dans main.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: system-my-portfolio
+  namespace: argocd
+  labels:
+    app.kubernetes.io/part-of: my-portfolio
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/adam-benyekkou/my_homelab.git
+    targetRevision: main
+    path: k8s/apps/my-portfolio
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: my-portfolio
+  syncPolicy:
+    syncOptions:
+      - CreateNamespace=true
