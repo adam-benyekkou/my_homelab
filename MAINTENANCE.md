@@ -1,9 +1,10 @@
 # Maintenance Runbook
 
-A homelab on one 75 GB VPS is a disk-space problem wearing a DevOps costume. This document is
-the operating policy: what is bounded, what cleans itself up, and what must never be automated.
+A homelab on one 100 GB NVMe VPS is a disk-space problem wearing a DevOps costume. This document
+is the operating policy: what is bounded, what cleans itself up, and what must never be automated.
 
-Current baseline: ~30 containers, ~56 GB used of 75 GB, 8 vCPU / 16 GB RAM.
+Current baseline: ~30 containers on 6 vCPU / 12 GB RAM / 100 GB NVMe (OVH VPS-3, migrated from
+Hetzner on 2026-12-03). Disk usage figures to be re-baselined after the migration.
 
 ---
 
@@ -57,8 +58,9 @@ docker volume inspect <name>              # check the com.docker.compose.project
 ```
 
 Named volumes currently in use: `monitoring_*` (prometheus, grafana, loki, alertmanager),
-`uptime-kuma_uptime_kuma_data`, `vault_vault_data`, `blog_wordpress_data`,
-`blog_wordpress_db_data`, `mobility-arep-internship_mobility_data`.
+`uptime-kuma_uptime_kuma_data`, `blog_wordpress_data`, `blog_wordpress_db_data`,
+`mobility-arep-internship_mobility_data`. `vault_vault_data` is retired with HashiCorp Vault
+(2026-12-03) — inspect and clean it up manually like any other unused volume.
 
 ---
 
@@ -100,7 +102,8 @@ reversible.
 3. **Auth decided explicitly** — add `authentik-auth@docker` unless public access is the point.
 4. **Data in a named volume or a bind mount under the stack directory** — never in the container
    layer. Anything under `data/` must be git-ignored and reachable by the backup job.
-5. **Secrets in `.env`** (mode 600) or Vault. Nothing inline, nothing committed.
+5. **Secrets in `.env`** (mode 600) or Ansible Vault. Nothing inline, nothing committed
+   (HashiCorp Vault retired 2026-12-03, décision Adam).
 6. **Check the cost** — after 24 h, look at the container's CPU and disk in Grafana. A service
    idling at 15 % of a core gets fixed or removed.
 

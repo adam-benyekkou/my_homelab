@@ -16,8 +16,10 @@ Layer by layer, from the outside in.
 - **CrowdSec removed** — it was decommissioned; traces (including a Prometheus scrape target) have
   been cleaned up. Fail2ban and UFW cover the same ground at this scale.
 
-Nothing else listens on a public interface. Administrative endpoints (Vault, Alertmanager,
-SearXNG) bind to `127.0.0.1` and are reached over an SSH tunnel, or not at all.
+Nothing else listens on a public interface. Administrative endpoints (Alertmanager, SearXNG)
+bind to `127.0.0.1` and are reached over an SSH tunnel, or not at all. (HashiCorp Vault was
+retired on 2026-12-03, décision Adam — its `code.`/`vault.` DNS records were deleted and the
+stack was archived rather than migrated.)
 
 ## 2. Ingress and identity
 
@@ -38,7 +40,8 @@ SearXNG) bind to `127.0.0.1` and are reached over an SSH tunnel, or not at all.
   Terraform state are all git-ignored. This repository uses placeholders only.
 - **Deploy-time** secrets (B2 credentials, restic password, bootstrap values) belong in Ansible
   Vault or an operator-supplied env file, never in `group_vars`.
-- **Runtime** secrets live in per-stack `.env` files with mode 600, or in HashiCorp Vault.
+- **Runtime** secrets live in per-stack `.env` files with mode 600. (HashiCorp Vault was retired
+  on 2026-12-03, décision Adam; runtime secret storage is now `.env` only.)
 - **File-based injection where possible** — Alertmanager reads its Telegram bot token from a 0600
   file mounted read-only (`bot_token_file`), so it never appears in `alertmanager.yml`, in
   `docker inspect`, or in a process listing.

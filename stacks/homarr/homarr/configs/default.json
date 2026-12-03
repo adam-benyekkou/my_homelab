@@ -346,55 +346,6 @@
       }
     },
     {
-      "id": "bd800053-49f5-4c24-b7bc-0f824a0cdb06",
-      "name": "Vault",
-      "url": "http://<server-ip>:8210/ui/vault/dashboard",
-      "appearance": {
-        "iconUrl": "https://cdn.jsdelivr.net/gh/walkxcode/dashboard-icons/svg/vault.svg",
-        "appNameStatus": "normal",
-        "positionAppName": "column",
-        "lineClampAppName": 1,
-        "appNameFontSize": 16
-      },
-      "network": {
-        "enabledStatusChecker": true,
-        "statusCodes": [
-          "200",
-          "301",
-          "302",
-          "304",
-          "307",
-          "308"
-        ]
-      },
-      "behaviour": {
-        "isOpeningNewTab": true,
-        "externalUrl": "http://<server-ip>:8210/ui/vault/dashboard"
-      },
-      "area": {
-        "type": "category",
-        "properties": {
-          "id": "c0ff8c64-cd30-4543-861c-d8b0097d6b1a"
-        }
-      },
-      "shape": {
-        "lg": {
-          "location": {
-            "x": 5,
-            "y": 0
-          },
-          "size": {
-            "width": 1,
-            "height": 1
-          }
-        }
-      },
-      "integration": {
-        "type": null,
-        "properties": []
-      }
-    },
-    {
       "id": "361054fa-7918-4529-9a68-2f95a5cb9e60",
       "name": "n8n",
       "url": "https://n8n.<your-domain>",
