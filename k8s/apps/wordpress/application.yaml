@@ -1,0 +1,30 @@
+# Application ArgoCD `system-wordpress`
+#
+# Mono-source : ce dépôt, chemin `k8s/apps/wordpress`. Même pattern que
+# system-freshrss / system-homarr / system-sible : SYNCHRONISATION MANUELLE
+# assumée, aucun `automated`, aucun `retry`. Un git push ne déploie rien.
+#
+# `CreateNamespace=true` : le namespace `wordpress` est déclaré dans
+# namespace.yaml mais l'option garantit la création même si l'ordre des
+# ressources change.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: system-wordpress
+  namespace: argocd
+  labels:
+    app.kubernetes.io/part-of: wordpress
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/adam-benyekkou/my_homelab.git
+    targetRevision: main
+    path: k8s/apps/wordpress
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: wordpress
+  syncPolicy:
+    syncOptions:
+      - CreateNamespace=true
