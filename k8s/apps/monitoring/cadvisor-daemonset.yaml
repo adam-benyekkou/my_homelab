@@ -1,0 +1,110 @@
+# cAdvisor en DaemonSet — remplace le conteneur Docker (stacks/cadvisor, loopback
+# 18080 + pod relais socat hostNetwork). hostNetwork : écoute directement le
+# port 8080 du nœud, le Service cadvisor-service (port 8080) passe sur ce pod.
+# Monts containerd k3s : le socket et les données k3s sont passés en read-only
+# pour que cAdvisor voit les conteneurs K3s (namespace k8s.io).
+# Port : 8081 (et non 8080) — le hostPort 8080/8443 du nœud est déjà réservé
+# par le LoadBalancer Traefik (svclb-traefik). Le Service cadvisor-service
+# garde son port 8080 (cible Prometheus cadvisor-service:8080 inchangée) et
+# pointe targetPort 8081.
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: cadvisor
+  namespace: monitoring
+  labels:
+    app: cadvisor
+    app.kubernetes.io/name: cadvisor
+    app.kubernetes.io/part-of: monitoring
+spec:
+  selector:
+    matchLabels:
+      app: cadvisor
+  updateStrategy:
+    type: RollingUpdate
+  template:
+    metadata:
+      labels:
+        app: cadvisor
+        app.kubernetes.io/name: cadvisor
+        app.kubernetes.io/part-of: monitoring
+    spec:
+      hostNetwork: true
+      dnsPolicy: ClusterFirstWithHostNet
+      automountServiceAccountToken: false
+      containers:
+        - name: cadvisor
+          image: gcr.io/cadvisor/cadvisor@sha256:3de2bd5203120b866d74a9b283b2ffb8ec382fbf9dc321814700c6ea6f44ec57  # v0.55.1, même digest que le conteneur Docker retiré
+          imagePullPolicy: IfNotPresent
+          args:
+            - --housekeeping_interval=30s
+            - --port=8081
+            - --containerd=/run/k3s/containerd/containerd.sock
+          ports:
+            - name: http
+              containerPort: 8081
+              hostPort: 8081
+              protocol: TCP
+          securityContext:
+            privileged: true
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 8081
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            requests:
+              memory: 64Mi
+            limits:
+              memory: 256Mi
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 8081
+            initialDelaySeconds: 15
+            periodSeconds: 15
+          volumeMounts:
+            - name: rootfs
+              mountPath: /rootfs
+              readOnly: true
+            - name: sys
+              mountPath: /sys
+              readOnly: true
+            - name: var-run
+              mountPath: /var/run
+              readOnly: true
+            - name: dev-disk
+              mountPath: /dev/disk
+              readOnly: true
+            - name: k3s-containerd-data
+              mountPath: /var/lib/rancher/k3s/agent/containerd
+              readOnly: true
+            - name: k3s-containerd-socket
+              mountPath: /run/k3s/containerd/containerd.sock
+              readOnly: true
+      volumes:
+        - name: rootfs
+          hostPath:
+            path: /
+            type: Directory
+        - name: sys
+          hostPath:
+            path: /sys
+            type: Directory
+        - name: var-run
+          hostPath:
+            path: /var/run
+            type: Directory
+        - name: dev-disk
+          hostPath:
+            path: /dev/disk
+            type: Directory
+        - name: k3s-containerd-data
+          hostPath:
+            path: /var/lib/rancher/k3s/agent/containerd
+            type: Directory
+        - name: k3s-containerd-socket
+          hostPath:
+            path: /run/k3s/containerd/containerd.sock
+            type: Socket
