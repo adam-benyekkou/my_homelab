@@ -1,0 +1,27 @@
+# PVC Whisp — base SQLite `whisp.db` (16 Ko au moment de la migration).
+#
+# storageClass `local-path` (provisioner rancher.io/local-path), 1Gi.
+# `WaitForFirstConsumer` : le PV n'est créé qu'au premier pod qui monte ce
+# PVC. Le pod de copie `whisp-data-copy` (voir le rapport de migration) monte
+# ce PVC AVANT le Deployment, puis copie le bind d'origine
+# /opt/infrastructure/stacks/whisp/data avec `tar -p --numeric-owner`
+# (uid/gid 1000:1000 conservés).
+#
+# Source : le conteneur Docker `whisp` ne montait PAS de volume nommé mais un
+# bind : /opt/infrastructure/stacks/whisp/data → /app/data. Ce dossier reste
+# en place après la bascule : c'est le filet de rollback.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: whisp-data
+  namespace: whisp
+  labels:
+    app.kubernetes.io/name: whisp
+    app.kubernetes.io/part-of: whisp
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 1Gi

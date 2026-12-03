@@ -1,0 +1,33 @@
+# IngressRoute Whisp — entryPoint `web` (HTTP interne du Traefik k3s).
+#
+# Domaine réel relevé sur le conteneur Docker vivant
+# (`docker inspect whisp` → label traefik.http.routers.whisp.rule =
+#  Host(`whisp.cavydev.com`)) : whisp.cavydev.com. Le compose du dépôt ne
+# contenait qu'un placeholder `<your-domain>` ; le label du conteneur fait foi.
+#
+# Chaîne publique :
+#   Internet → Traefik Docker (80/443, TLS LE `myresolver`, AUCUN middleware —
+#   les labels d'origine n'en portaient pas) → carrier socat `whisp-carrier`
+#   (stacks/traefik/whisp-router.yml, :8092) → TCP 10.43.186.239:8080
+#   (Service `traefik`, ns traefik, entryPoint `web`) → cette IngressRoute
+#   → Service whisp:80 → pod:8000.
+#
+# Pas de `tls` ici : TLS public terminé par le Traefik Docker, comme pour
+# sible/freshrss/uptime-kuma.
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: whisp
+  namespace: whisp
+  labels:
+    app.kubernetes.io/name: whisp
+    app.kubernetes.io/part-of: whisp
+spec:
+  entryPoints:
+    - web
+  routes:
+    - match: Host(`whisp.cavydev.com`)
+      kind: Rule
+      services:
+        - name: whisp
+          port: 80

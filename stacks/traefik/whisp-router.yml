@@ -1,0 +1,52 @@
+# whisp-router.yml — Traefik Docker → Whisp (k3s)
+#
+# POURQUOI CE FICHIER SÉPARÉ : le conteneur Docker `whisp` portait lui-même
+# les labels Traefik (Host whisp.cavydev.com, websecure, myresolver, port
+# 8000 — relevés via `docker inspect whisp` le 2026-12-03). Une fois migré
+# dans k3s, il n'existe plus : ce projet compose AUTONOME
+# (`-p traefik-whisp-router`) reprend le rôle de « carrier » : un conteneur
+# alpine/socat qui porte les labels Traefik et relaie le TCP vers la VIP k3s.
+#
+# Chaîne : Traefik Docker (80/443, TLS LE `myresolver`) → ce conteneur :8092
+#   → socat → 10.43.186.239:8080 (Service `traefik`, ns k3s `traefik`,
+#   entryPoint `web`) → IngressRoute `whisp` (ns whisp) → Service whisp:80
+#   → pod:8000.
+#
+# Middleware : AUCUN — les labels du conteneur d'origine n'en portaient pas
+# (pas d'`authentik-auth@docker`). On reproduit exactement l'exposition
+# existante ; ajouter le forward-auth créerait un 403 tant qu'aucune
+# application/provider Proxy « whisp.cavydev.com » n'existe dans Authentik.
+#
+# Port local 8092 : 8081=argocd, 8082=freshrss, 8083=homarr, 8084=kuma,
+# 8085/8086=searxng, 8087=sible+headlamp, 8088=dredge, 8089/8090=greenroots,
+# 8091=mobility. 8092 vérifié libre avant création (aucun listener, aucun
+# conteneur). NE JAMAIS faire `docker compose up` dans stacks/traefik : le
+# projet `traefik` redémarrerait le reverse-proxy et couperait tout.
+#
+# La cible est la VIP k3s (Service traefik, entryPoint web), pas le ClusterIP
+# du Service whisp : l'IngressRoute reste ainsi la seule source de vérité du
+# routage, comme pour les autres apps migrées.
+services:
+  whisp-carrier:
+    image: alpine/socat:1.8.1.3
+    container_name: whisp-carrier
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - proxy-network
+    command:
+      - TCP-LISTEN:8092,fork,reuseaddr
+      - TCP:10.43.186.239:8080
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.whisp.rule=Host(`whisp.cavydev.com`)"
+      - "traefik.http.routers.whisp.entrypoints=websecure"
+      - "traefik.http.routers.whisp.tls.certresolver=myresolver"
+      - "traefik.http.routers.whisp.service=whisp-gw"
+      - "traefik.http.services.whisp-gw.loadbalancer.server.port=8092"
+      - "traefik.docker.network=proxy-network"
+
+networks:
+  proxy-network:
+    external: true

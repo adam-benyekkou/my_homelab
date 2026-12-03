@@ -1,0 +1,34 @@
+# Application ArgoCD `system-whisp`
+#
+# Mono-source : ce dépôt, branche main, chemin `k8s/apps/whisp`.
+# Synchronisation MANUELLE (aucun `automated`), comme system-sible,
+# system-freshrss et system-uptime-kuma : un git push ne déploie rien, la
+# sync est un geste explicite.
+#
+# Pré-requis avant sync :
+#   1. image `whisp-secret:opti-20261127` importée dans containerd k3s
+#      (image locale, absente de tout registry : `docker save` + `k3s ctr
+#      images import`, voir le rapport de migration) ;
+#   2. Secret `whisp-secrets` (WHISP_SECRET_KEY) créé dans le namespace whisp ;
+#   3. branche feat/k3s-whisp-20261203 fusionnée dans main.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: system-whisp
+  namespace: argocd
+  labels:
+    app.kubernetes.io/part-of: whisp
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/adam-benyekkou/my_homelab.git
+    targetRevision: main
+    path: k8s/apps/whisp
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: whisp
+  syncPolicy:
+    syncOptions:
+      - CreateNamespace=true

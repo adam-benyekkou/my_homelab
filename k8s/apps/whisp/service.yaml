@@ -1,0 +1,21 @@
+# Service interne Whisp — cible de l'IngressRoute `web` (Traefik in-cluster).
+#
+# Port 80 exposé, targetPort `http` (8000, port natif uvicorn). L'IngressRoute
+# et le carrier socat n'ont ainsi aucune traduction de port à faire.
+apiVersion: v1
+kind: Service
+metadata:
+  name: whisp
+  namespace: whisp
+  labels:
+    app.kubernetes.io/name: whisp
+    app.kubernetes.io/part-of: whisp
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: whisp
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+      protocol: TCP

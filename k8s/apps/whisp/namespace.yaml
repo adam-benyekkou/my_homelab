@@ -1,0 +1,8 @@
+# Namespace Whisp — cible de la migration Docker Compose → k3s.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: whisp
+  labels:
+    app.kubernetes.io/name: whisp
+    app.kubernetes.io/part-of: whisp
