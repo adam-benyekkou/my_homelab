@@ -1,0 +1,47 @@
+# headlamp-router.yml — Traefik Docker → Headlamp (k3s)
+#
+# POURQUOI CE FICHIER SÉPARÉ : même pattern que homarr-router.yml,
+# freshrss-router.yml, kuma-router.yml. Headlamp tourne dans k3s
+# (ns headlamp), il n'a donc pas de labels Traefik Docker : ce projet
+# compose AUTONOME (`-p traefik-headlamp-router`) crée un « carrier » :
+# un conteneur alpine/socat qui porte les labels Traefik et relaie le TCP
+# vers la VIP k3s.
+#
+# Chaîne : Traefik Docker (80/443, TLS LE `myresolver`) → ce conteneur :8087
+#   → socat → 10.43.186.239:8080 (Service `traefik`, ns k3s `traefik`,
+#   entryPoint `web`) → IngressRoute `headlamp` (ns headlamp) → Service
+#   headlamp:80 → pod headlamp:4466.
+#
+# Middleware : `authentik-auth@docker` (même chaîne que freshrss/homarr).
+# Le domaine headlamp.cavydev.com doit exister comme application/provider
+# Proxy dans Authentik, sinon le forward-auth renvoie une erreur de provider.
+#
+# Port local 8087 : 8082 = freshrss-carrier, 8083 = homarr-carrier,
+# 8084 = kuma-carrier, 8085/8086 = searxng-carrier.
+# NE JAMAIS faire `docker compose up` dans stacks/traefik : le projet
+# `traefik` redémarrerait le reverse-proxy et couperait tout.
+services:
+  headlamp-carrier:
+    image: alpine/socat:1.8.1.3
+    container_name: headlamp-carrier
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - proxy-network
+    command:
+      - TCP-LISTEN:8087,fork,reuseaddr
+      - TCP:10.43.186.239:8080
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.headlamp.rule=Host(`headlamp.cavydev.com`)"
+      - "traefik.http.routers.headlamp.entrypoints=websecure"
+      - "traefik.http.routers.headlamp.tls.certresolver=myresolver"
+      - "traefik.http.routers.headlamp.middlewares=authentik-auth@docker"
+      - "traefik.http.routers.headlamp.service=headlamp-gw"
+      - "traefik.http.services.headlamp-gw.loadbalancer.server.port=8087"
+      - "traefik.docker.network=proxy-network"
+
+networks:
+  proxy-network:
+    external: true
