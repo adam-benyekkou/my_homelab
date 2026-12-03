@@ -1,0 +1,40 @@
+# dredge-router.yml — Traefik Docker → Dredge Demo (k3s)
+#
+# POURQUOI CE FICHIER SÉPARÉ : le conteneur Docker `dredge-demo` portait
+# lui-même les labels Traefik (Host dredge-demo.cavydev.com). Une fois migré
+# dans k3s, il n'existe plus : ce projet compose AUTONOME (`-p
+# traefik-dredge-router`) reprend le rôle de « carrier » : un conteneur
+# alpine/socat qui porte les labels Traefik et relaie le TCP vers la VIP k3s.
+#
+# Chaîne : Traefik Docker (80/443, TLS LE `myresolver`) → ce conteneur :8088
+#   → socat → 10.43.186.239:8080 (Service `traefik`, ns k3s `traefik`,
+#   entryPoint `web`) → IngressRoute `dredge-demo` (ns dredge-demo) → Service
+#   dredge-demo:8000.
+#
+# Middleware : AUCUN. Le compose d'origine de dredge-demo n'avait pas
+# `authentik-auth@docker` — on conserve exactement la même exposition.
+#
+# Même pattern que sible-router.yml (port distinct : 8081-8087 déjà pris).
+services:
+  dredge-carrier:
+    image: alpine/socat:1.8.1.3
+    container_name: dredge-carrier
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - proxy-network
+    command:
+      - TCP-LISTEN:8088,fork,reuseaddr
+      - TCP:10.43.186.239:8080
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.dredge.rule=Host(`dredge-demo.cavydev.com`)"
+      - "traefik.http.routers.dredge.entrypoints=websecure"
+      - "traefik.http.routers.dredge.tls.certresolver=myresolver"
+      - "traefik.http.routers.dredge.service=dredge-gw"
+      - "traefik.http.services.dredge-gw.loadbalancer.server.port=8088"
+
+networks:
+  proxy-network:
+    external: true

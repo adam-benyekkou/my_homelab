@@ -1,0 +1,18 @@
+# Service interne Dredge Demo — cible de l'IngressRoute `web` (Traefik in-cluster).
+apiVersion: v1
+kind: Service
+metadata:
+  name: dredge-demo
+  namespace: dredge-demo
+  labels:
+    app.kubernetes.io/name: dredge-demo
+    app.kubernetes.io/part-of: dredge-demo
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: dredge-demo
+  ports:
+    - name: http
+      port: 8000
+      targetPort: http
+      protocol: TCP

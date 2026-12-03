@@ -1,0 +1,8 @@
+# Namespace Dredge Demo — cible de la migration Docker Compose → k3s.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: dredge-demo
+  labels:
+    app.kubernetes.io/name: dredge-demo
+    app.kubernetes.io/part-of: dredge-demo
