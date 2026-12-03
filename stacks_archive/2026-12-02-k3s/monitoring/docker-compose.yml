@@ -1,34 +1,5 @@
 version: "3.8"
 services:
-  cadvisor:
-    image: gcr.io/cadvisor/cadvisor:latest
-    # Docker 29 exige la plateforme explicite pour recréer ce conteneur.
-    platform: linux/amd64
-    container_name: cadvisor
-    restart: unless-stopped
-    privileged: true
-    # Optimisation CPU (2026-11-27) : 17.2% -> ~0.3% d'un coeur.
-    # - docker_only : n'énumère que les cgroups Docker, pas tout l'hôte.
-    # - disable_metrics : ne garde que cpu, memory, network (+oom_event).
-    #   `disk` est LE gros consommateur : le calcul de container_fs_usage_bytes
-    #   parcourt l'overlay de chaque conteneur (1,2 s/collecte) => 10 pts de CPU.
-    #   Aucun dashboard Grafana ne l'utilise ; node-exporter couvre le disque.
-    # - housekeeping 30s au lieu de 1s (défaut) : 30x moins de lectures cgroups.
-    command:
-      - --docker_only=true
-      - --housekeeping_interval=30s
-      - --max_housekeeping_interval=1m
-      - --disable_metrics=advtcp,app,cpuLoad,cpu_topology,cpuset,disk,diskIO,hugetlb,memory_numa,percpu,perf_event,pressure,process,referenced_memory,resctrl,sched,tcp,udp
-    volumes:
-      - /:/rootfs:ro
-      - /var/run:/var/run:ro
-      - /sys:/sys:ro
-      - /var/lib/docker/:/var/lib/docker:ro
-      - /dev/disk/:/dev/disk:ro
-    devices:
-      - /dev/kmsg
-    networks:
-      - proxy-network
   node-exporter:
     image: prom/node-exporter:latest
     container_name: node-exporter
@@ -45,7 +16,7 @@ services:
     networks:
       - proxy-network
   prometheus:
-    image: prom/prometheus:latest
+    image: prom/prometheus:v3.16.0
     container_name: prometheus
     restart: unless-stopped
     # Rétention bornée : 7 jours ET 5 Go (le disque n'a que 11 Go libres).
@@ -107,7 +78,7 @@ services:
       - traefik.http.services.grafana.loadbalancer.server.port=3000
       - traefik.docker.network=proxy-network
   loki:
-    image: grafana/loki:2.9.3
+    image: grafana/loki:3.6.23
     container_name: loki
     restart: unless-stopped
     # Config montee explicitement : sans elle loki tourne sur le
@@ -119,7 +90,7 @@ services:
     networks:
       - proxy-network
   promtail:
-    image: grafana/promtail:2.9.3
+    image: grafana/promtail:3.6.11
     container_name: promtail
     restart: unless-stopped
     command: -config.file=/etc/promtail/config.yml

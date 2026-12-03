@@ -1,0 +1,55 @@
+# Relais cAdvisor — voir services.yaml.
+#
+# cAdvisor est resté dans Docker (`stacks/cadvisor`), publié uniquement sur
+# 127.0.0.1:18080. Un pod ne peut pas joindre le bridge Docker (policy FORWARD
+# DROP de k3s) mais peut joindre le nœud : ce pod hostNetwork voit le loopback
+# de l'hôte et relaie 19110 → 127.0.0.1:18080. Le Service cadvisor-service
+# (port 8080) le cible via targetPort relay (19110).
+#
+# 19110 est libre (19100-19109 = docker-gateway de uptime-kuma).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cadvisor-relay
+  namespace: monitoring
+  labels:
+    app.kubernetes.io/name: cadvisor-relay
+    app.kubernetes.io/part-of: monitoring
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: cadvisor-relay
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: cadvisor-relay
+        app.kubernetes.io/part-of: monitoring
+    spec:
+      hostNetwork: true
+      dnsPolicy: ClusterFirstWithHostNet
+      containers:
+        - name: socat
+          image: alpine/socat:1.8.1.3
+          imagePullPolicy: IfNotPresent
+          args:
+            - TCP-LISTEN:19110,fork,reuseaddr,bind=0.0.0.0
+            - TCP:127.0.0.1:18080
+          ports:
+            - name: relay
+              containerPort: 19110
+              protocol: TCP
+          readinessProbe:
+            tcpSocket:
+              port: 19110
+            initialDelaySeconds: 3
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              cpu: 100m
+              memory: 64Mi

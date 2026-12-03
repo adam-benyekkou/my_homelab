@@ -37,6 +37,7 @@ schema_config:
         period: 24h
 
 limits_config:
+  allow_structured_metadata: false
   # Retention 7 jours : borne le volume loki_data (1,2 Go non bornes avant).
   retention_period: 168h
   reject_old_samples: true
@@ -47,6 +48,7 @@ compactor:
   working_directory: /loki/compactor
   compaction_interval: 10m
   retention_enabled: true
+  delete_request_store: filesystem
   retention_delete_delay: 30m
   retention_delete_worker_count: 150
 

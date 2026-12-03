@@ -1,0 +1,26 @@
+# IngressRoute Grafana (namespace monitoring).
+#
+# Le trafic public ne vient PAS ici directement : Docker Traefik (TLS
+# myresolver + middleware authentik-auth@docker) → carrier `monk-carrier`
+# :8095 → Service traefik k3s (10.43.186.239:8080, entryPoint web) → CETTE
+# IngressRoute → grafana-service:3000.
+#
+# Aucune annotation TLS : la terminaison est faite par le Traefik Docker.
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: grafana
+  namespace: monitoring
+  labels:
+    app.kubernetes.io/name: grafana
+    app.kubernetes.io/part-of: monitoring
+spec:
+  entryPoints:
+    - web
+  routes:
+    - match: Host(`grafana.cavydev.com`)
+      kind: Rule
+      services:
+        - name: grafana-service
+          port: 3000
+          scheme: http

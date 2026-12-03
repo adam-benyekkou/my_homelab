@@ -1,0 +1,57 @@
+# monitoring-router.yml — Traefik Docker → Grafana (k3s)
+#
+# POURQUOI CE FICHIER SÉPARÉ : le conteneur Docker `grafana` portait lui-même
+# les labels Traefik (Host grafana.cavydev.com, websecure, myresolver,
+# middleware `authentik-auth@docker`, port 3000 — relevés dans
+# stacks/monitoring/docker-compose.yml). Une fois migré dans k3s, il n'existe
+# plus : ce projet compose AUTONOME (`-p traefik-monitoring-router`) reprend
+# le rôle de « carrier » : un conteneur alpine/socat qui porte les labels
+# Traefik et relaie le TCP vers la VIP k3s.
+#
+# Chaîne : Traefik Docker (80/443, TLS LE `myresolver`) → ce conteneur :8095
+#   → socat → 10.43.186.239:8080 (Service `traefik`, ns k3s `traefik`,
+#   entryPoint `web`) → IngressRoute `grafana` (ns monitoring) → Service
+#   grafana-service:3000.
+#
+# Middleware : `authentik-auth@docker` — EXACTEMENT la chaîne du conteneur
+# grafana d'origine (labels du compose, et vérifié via `docker inspect
+# grafana`). Le domaine est inchangé, le provider Proxy Authentik
+# (forward-auth, outpost `authentik-proxy`) reste le même : aucune
+# modification côté Authentik. NE PAS retirer ce middleware : sans lui,
+# Grafana serait exposé nu.
+#
+# Port local 8095 : 8081=argocd, 8082=freshrss, 8083=homarr, 8084=kuma,
+# 8085/8086=searxng, 8087=sible+headlamp, 8088=dredge, 8089/8090=greenroots,
+# 8091=mobility, 8092=whisp, 8094=wordpress (8093 et 8095 vérifiés libres).
+# NE JAMAIS faire `docker compose up` dans stacks/traefik : le projet
+# `traefik` redémarrerait le reverse-proxy et couperait tout.
+services:
+  monk-carrier:
+    image: alpine/socat:1.8.1.3
+    container_name: monk-carrier
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - proxy-network
+    command:
+      - TCP-LISTEN:8095,fork,reuseaddr
+      - TCP:10.43.186.239:8080
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.grafana-k3s.rule=Host(`grafana.cavydev.com`)"
+      - "traefik.http.routers.grafana-k3s.entrypoints=websecure"
+      # Priorité > routeur `grafana` de l'ancien conteneur Docker : tant que
+      # celui-ci tourne, les deux routeurs matchent le même Host. Sans
+      # priorité, Traefik choisit arbitrairement. 100 garantit que le trafic
+      # public part vers k3s pendant la fenêtre de vérification.
+      - "traefik.http.routers.grafana-k3s.priority=100"
+      - "traefik.http.routers.grafana-k3s.tls.certresolver=myresolver"
+      - "traefik.http.routers.grafana-k3s.middlewares=authentik-auth@docker"
+      - "traefik.http.routers.grafana-k3s.service=grafana-k3s-gw"
+      - "traefik.http.services.grafana-k3s-gw.loadbalancer.server.port=8095"
+      - "traefik.docker.network=proxy-network"
+
+networks:
+  proxy-network:
+    external: true

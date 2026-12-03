@@ -113,3 +113,6 @@ yarn.lock
 # Monitoring runtime secrets and backup dirs
 stacks/monitoring/secrets/
 stacks/monitoring/backup-*
+
+# Archives de stacks migrés : secrets runtime jamais versionnés
+stacks_archive/**/secrets/
