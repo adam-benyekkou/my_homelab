@@ -17,8 +17,9 @@
 # `limiter.toml` n'existait pas dans le bind mount d'origine : il reste absent
 # (même warning au démarrage que sous Docker).
 #
-# 2026-12-03 (étape 2 « Tavily principal, SearXNG repli ») : moteurs réduits à
-# la triade wikipedia / duckduckgo / brave ; brave ajouté (timeout 3.0).
+# 2026-12-03 (étape 2 « Tavily principal, SearXNG repli ») : moteurs réduits au
+# duo wikipedia / duckduckgo ; brave retiré le 2026-12-03 (timeout 3.0 trop
+# court, couverture redondante avec duckduckgo).
 # Formats [html, json] conservés.
 apiVersion: v1
 kind: ConfigMap
@@ -31,14 +32,13 @@ metadata:
 data:
   settings.yml: |
     # https://docs.searxng.org/admin/settings/
-    # Shortlist reduite a 3 moteurs le 03/12/2026 (etape 2 Tavily principal,
-    # SearXNG repli) : wikipedia, duckduckgo, brave.
+    # Shortlist reduite a 2 moteurs le 03/12/2026 (etape 2 Tavily principal,
+    # SearXNG repli) : wikipedia, duckduckgo. brave retire le 2026-12-03.
     use_default_settings:
       engines:
         keep_only:
           - wikipedia
           - duckduckgo
-          - brave
 
     server:
       # Remplacé à l'exécution par SEARXNG_SECRET (Secret `searxng-secret`).
@@ -56,6 +56,3 @@ data:
       - name: duckduckgo
         disabled: false
         timeout: 4.0
-      - name: brave
-        disabled: false
-        timeout: 3.0
