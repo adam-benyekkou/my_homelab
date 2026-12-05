@@ -29,7 +29,7 @@ spec:
   sources:
     - repoURL: https://github.com/adam-benyekkou/my_homelab.git
       targetRevision: main
-      path: k8s/apps/sonarqube/postgres
+      path: k8s/apps/sonarqube/postgres-db
     - repoURL: https://SonarSource.github.io/helm-chart-sonarqube
       chart: sonarqube
       targetRevision: 2026.5.1008

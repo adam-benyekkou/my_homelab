@@ -1,0 +1,19 @@
+# Service PostgreSQL — joignable intra-namespace : sonarqube-postgres:5432.
+# Pas de NodePort, pas d'exposition cluster-IP externe : seul le pod sonarqube
+# (même namespace) et les pod d'admin (restore/backup) y accèdent.
+apiVersion: v1
+kind: Service
+metadata:
+  name: sonarqube-postgres
+  namespace: sonarqube
+  labels:
+    app.kubernetes.io/name: sonarqube-postgres
+    app.kubernetes.io/part-of: sonarqube
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: sonarqube-postgres
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: 5432
