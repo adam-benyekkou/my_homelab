@@ -1,0 +1,87 @@
+# Application ArgoCD `system-sonarqube` — SonarQube Community Build + PostgreSQL.
+#
+# MULTI-SOURCE :
+#   1. ce dépôt, chemin k8s/apps/sonarqube/postgres (postgres:16-alpine en
+#      manifests bruts — le chart officiel sonarsource a retiré sa dépendance
+#      PostgreSQL et exige une DB externe) ;
+#   2. chart Helm officiel sonarsource/sonarqube 2026.5.1008, values inline
+#      identiques à k8s/apps/sonarqube/helm-values.yaml (copie de travail
+#      utilisée par helm install pendant la migration).
+#
+# SECRETS hors git, créés manuellement avant la première sync :
+#   sonarqube-db              (postgres-password, jdbc-password = SONAR_DB_PASSWORD)
+#   sonarqube-web-monitoring  (SONAR_WEB_SYSTEMPASSCODE, aléatoire)
+#
+# SYNCHRONISATION MANUELLE ASSUMÉE : aucun `automated`, aucun `retry`.
+# Un git push ne déploie rien ; la sync est un geste explicite
+# (`kubectl patch ... operation.sync`), exactement comme system-freshrss.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: system-sonarqube
+  namespace: argocd
+  labels:
+    app.kubernetes.io/part-of: sonarqube
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  sources:
+    - repoURL: https://github.com/adam-benyekkou/my_homelab.git
+      targetRevision: main
+      path: k8s/apps/sonarqube/postgres
+    - repoURL: https://SonarSource.github.io/helm-chart-sonarqube
+      chart: sonarqube
+      targetRevision: 2026.5.1008
+      helm:
+        valuesObject:
+          fullnameOverride: sonarqube
+          community:
+            enabled: true
+            buildNumber: "26.12.0.136340"
+          replicaCount: 1
+          image:
+            repository: sonarqube
+            pullPolicy: IfNotPresent
+          resources:
+            limits:
+              cpu: 2000m
+              memory: 5Gi
+            requests:
+              cpu: 400m
+              memory: 3Gi
+          env:
+            - name: SONAR_WEB_JAVAOPTS
+              value: "-Xms512m -Xmx1024m"
+            - name: SONAR_CE_JAVAOPTS
+              value: "-Xms256m -Xmx1024m"
+            - name: SONAR_SEARCH_JAVAOPTS
+              value: "-Xms1536m -Xmx1536m"
+          sonarProperties:
+            sonar.web.serverBaseURL: "https://sonar.cavydev.com"
+          persistence:
+            enabled: true
+            storageClass: local-path
+            size: 5Gi
+            uid: 1000
+            guid: 0
+          jdbcOverwrite:
+            enabled: true
+            jdbcUrl: "jdbc:postgresql://sonarqube-postgres:5432/sonar"
+            jdbcUsername: sonar
+            jdbcSecretName: sonarqube-db
+            jdbcSecretPasswordKey: jdbc-password
+          monitoringPasscodeSecretName: sonarqube-web-monitoring
+          monitoringPasscodeSecretKey: SONAR_WEB_SYSTEMPASSCODE
+          ingress:
+            enabled: false
+          service:
+            type: ClusterIP
+            externalPort: 9000
+            internalPort: 9000
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: sonarqube
+  syncPolicy:
+    syncOptions:
+      - CreateNamespace=true
