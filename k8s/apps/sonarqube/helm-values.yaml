@@ -1,0 +1,86 @@
+# SonarQube Community Build — values du chart officiel sonarsource/sonarqube
+# (chart 2026.5.1008, installé manuellement pendant la migration, version
+# alignée sur le conteneur docker source : 26.12.0.136340, aucun changement
+# de version majeure).
+#
+# Copie de travail utilisée par `helm install sonarqube sonarsource/sonarqube
+# -n sonarqube -f helm-values.yaml`. L'Application ArgoCD (application.yaml)
+# porte les mêmes values inline — si tu changes un paramètre, change-le aux
+# DEUX endroits.
+#
+# SECRETS (jamais dans ce fichier) :
+#   sonarqube-db              → clés postgres-password / jdbc-password
+#   sonarqube-web-monitoring  → clé SONAR_WEB_SYSTEMPASSCODE (probes liveness)
+#
+# Edition community obligatoire : community.enabled=true (l'edition "community"
+# n'est PAS une valeur valide de `edition`, cf. validation.yaml du chart).
+fullnameOverride: sonarqube
+
+community:
+  enabled: true
+  buildNumber: "26.12.0.136340"
+
+replicaCount: 1
+
+image:
+  repository: sonarqube
+  pullPolicy: IfNotPresent
+
+resources:
+  limits:
+    cpu: 2000m
+    memory: 5Gi
+  requests:
+    cpu: 400m
+    memory: 3Gi
+
+# JVM : identiques au compose docker (web 512m-1024m, CE 256m-1024m,
+# search 1536m) → heap total ~3.5 Gi, cohérent avec le limit pod 5 Gi.
+env:
+  - name: SONAR_WEB_JAVAOPTS
+    value: "-Xms512m -Xmx1024m"
+  - name: SONAR_CE_JAVAOPTS
+    value: "-Xms256m -Xmx1024m"
+  - name: SONAR_SEARCH_JAVAOPTS
+    value: "-Xms1536m -Xmx1536m"
+
+# Derrière le reverse proxy : URLs absolues correctes dans l'UI (même
+# valeur que SONAR_WEB_SERVERBASEURL du compose docker).
+sonarProperties:
+  sonar.web.serverBaseURL: "https://sonar.cavydev.com"
+
+# PVC unique du chart, subPaths data/ extensions/ logs/ sur le même volume.
+persistence:
+  enabled: true
+  storageClass: local-path
+  size: 5Gi
+  uid: 1000
+  guid: 0
+
+# PostgreSQL externe (manifest k8s/apps/sonarqube/postgres) : le chart
+# officiel a retiré sa dépendance PostgreSQL.
+jdbcOverwrite:
+  enabled: true
+  jdbcUrl: "jdbc:postgresql://sonarqube-postgres:5432/sonar"
+  jdbcUsername: sonar
+  jdbcSecretName: sonarqube-db
+  jdbcSecretPasswordKey: jdbc-password
+
+# Passcode pour les probes de liveness (injected SONAR_WEB_SYSTEMPASSCODE) :
+# valeur aléatoire générée à l'installation, stockée dans le secret
+# sonarqube-web-monitoring — jamais dans git.
+monitoringPasscodeSecretName: sonarqube-web-monitoring
+monitoringPasscodeSecretKey: SONAR_WEB_SYSTEMPASSCODE
+
+# Entrée publique : PAS d'ingress/ingressroute k3s. Le Traefik DOCKER reste
+# l'entrée publique de cavydev.com et relais vers ce service ClusterIP via
+# le carrier sonar-carrier (pattern identique à argocd-carrier / dash.cavydev.com).
+ingress:
+  enabled: false
+service:
+  type: ClusterIP
+  externalPort: 9000
+  internalPort: 9000
+
+# vm.max_map_count est re-set au boot de pod par l'initSysctl du chart
+# (l'hôte n'a pas de sysctl persisté pour cette clé) : on garde le défaut.

@@ -1,0 +1,9 @@
+# Namespace SonarQube — migration docker → k3s (2026-12-05).
+# Le compose docker /home/hermes/sonarqube reste intact (rollback) : il est
+# arrêté (docker compose down, SANS suppression des volumes) après bascule.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: sonarqube
+  labels:
+    app.kubernetes.io/part-of: sonarqube

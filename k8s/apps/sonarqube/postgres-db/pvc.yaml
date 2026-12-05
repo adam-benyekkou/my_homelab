@@ -1,0 +1,18 @@
+# PVC PostgreSQL — données sonar (dump restauré, ~145 Mo à la migration).
+# storageClass local-path (default k3s) : ne se lie qu'au premier pod qui le
+# monte (WaitForFirstConsumer) → se crée sur CE nœud, aucune affinité héritée.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: sonarqube-postgres-data
+  namespace: sonarqube
+  labels:
+    app.kubernetes.io/name: sonarqube-postgres
+    app.kubernetes.io/part-of: sonarqube
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 2Gi

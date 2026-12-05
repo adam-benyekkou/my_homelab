@@ -1,0 +1,95 @@
+# PostgreSQL 16 pour SonarQube — postgres:16-alpine, miroir du compose docker
+# (user sonar / db sonar / password dans le secret sonarqube-db, jamais en git).
+#
+# POURQUOI UN MANIFEST ET PAS LE CHART OFFICIEL : le chart sonarsource/sonarqube
+# (2026.5.1008) a RETIRÉ sa dépendance PostgreSQL (deprecation) et exige une DB
+# externe. Un postgres:16-alpine dédié reproduit exactement le conteneur docker
+# source (POSTGRES_USER=sonar, POSTGRES_DB=sonar, limit 512 Mi, shm 256 Mi) :
+# le pg_dump restore est alors transparent, aucun changement de version majeure
+# (16 → 16) pendant la migration.
+#
+# SECRET sonarqube-db (créé hors git via kubectl, valeurs du .env local) :
+#   postgres-password = SONAR_DB_PASSWORD docker
+#   jdbc-password     = même valeur (clé attendue par le chart sonarqube)
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: sonarqube-postgres
+  namespace: sonarqube
+  labels:
+    app.kubernetes.io/name: sonarqube-postgres
+    app.kubernetes.io/part-of: sonarqube
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: sonarqube-postgres
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: sonarqube-postgres
+        app.kubernetes.io/part-of: sonarqube
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        fsGroup: 999
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: postgres
+          image: postgres:16-alpine
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          env:
+            - name: POSTGRES_USER
+              value: sonar
+            - name: POSTGRES_DB
+              value: sonar
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: sonarqube-db
+                  key: postgres-password
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+          ports:
+            - name: postgres
+              containerPort: 5432
+          resources:
+            limits:
+              memory: 512Mi
+            requests:
+              memory: 256Mi
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+            - name: shm
+              mountPath: /dev/shm
+          livenessProbe:
+            exec:
+              command: ["pg_isready", "-U", "sonar", "-d", "sonar"]
+            initialDelaySeconds: 15
+            periodSeconds: 15
+            timeoutSeconds: 5
+            failureThreshold: 10
+          readinessProbe:
+            exec:
+              command: ["pg_isready", "-U", "sonar", "-d", "sonar"]
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 5
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: sonarqube-postgres-data
+        - name: shm
+          emptyDir:
+            medium: Memory
+            sizeLimit: 256Mi
