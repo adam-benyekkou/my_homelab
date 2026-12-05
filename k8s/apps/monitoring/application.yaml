@@ -1,0 +1,34 @@
+# Application ArgoCD `system-monitoring`
+#
+# Mono-source : ce dépôt, chemin `k8s/apps/monitoring`. Même pattern que
+# system-wordpress / system-sible : SYNCHRONISATION MANUELLE assumée, aucun
+# `automated`, aucun `retry`. Un git push ne déploie rien.
+#
+# ATTENTION : ce namespace contient la supervision du serveur. Une sync
+# surprise (RollingUpdate → Recreate) redémarrerait Prometheus/Loki/Grafana ;
+# c'est pourquoi la sync reste un geste explicite.
+#
+# Objets NON gérés par ce dépôt (créés impérativement, voir README.md) :
+#   ConfigMap alertmanager-config  (contient les chat_id Telegram)
+#   Secret    monitoring-secrets   (telegram_bot_token, grafana-admin-password)
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: system-monitoring
+  namespace: argocd
+  labels:
+    app.kubernetes.io/part-of: monitoring
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/adam-benyekkou/my_homelab.git
+    targetRevision: main
+    path: k8s/apps/monitoring
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: monitoring
+  syncPolicy:
+    syncOptions:
+      - CreateNamespace=true

@@ -1,0 +1,8 @@
+# Namespace monitoring — cible de la migration Docker Compose → k3s.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: monitoring
+  labels:
+    app.kubernetes.io/name: monitoring
+    app.kubernetes.io/part-of: monitoring

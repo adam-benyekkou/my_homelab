@@ -1,0 +1,79 @@
+# PVC monitoring — un volume par état persistant, comme le compose d'origine.
+#
+#   prom-data     : ancien volume Docker `monitoring_prometheus_data` (/prometheus)
+#                   contenu 65534:65534 (nobody, utilisateur de l'image prometheus)
+#   loki-data     : ancien volume Docker `monitoring_loki_data` (/loki)
+#                   contenu 10001:10001 (utilisateur `loki` de l'image)
+#   grafana-data  : ancien volume Docker `monitoring_grafana_data` (/var/lib/grafana)
+#                   contenu 472:0 (utilisateur `grafana` de l'image)
+#   alert-data    : ancien volume Docker `monitoring_alertmanager_data` (/alertmanager)
+#                   contenu 65534:65534 (nobody, `user: 65534:65534` du compose)
+#
+# storageClass `local-path` (provisioner rancher.io/local-path de k3s).
+# WaitForFirstConsumer : le PV n'est créé qu'au premier pod qui monte le PVC,
+# d'où les pods utilitaires monk-restore-* avant le démarrage des Deployments.
+#
+# Les volumes Docker d'origine ne sont PAS supprimés : filet de rollback.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: prom-data
+  namespace: monitoring
+  labels:
+    app.kubernetes.io/name: prometheus
+    app.kubernetes.io/part-of: monitoring
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 6Gi
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: loki-data
+  namespace: monitoring
+  labels:
+    app.kubernetes.io/name: loki
+    app.kubernetes.io/part-of: monitoring
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 4Gi
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: grafana-data
+  namespace: monitoring
+  labels:
+    app.kubernetes.io/name: grafana
+    app.kubernetes.io/part-of: monitoring
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: alert-data
+  namespace: monitoring
+  labels:
+    app.kubernetes.io/name: alertmanager
+    app.kubernetes.io/part-of: monitoring
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 512Mi
