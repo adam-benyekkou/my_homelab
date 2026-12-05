@@ -116,3 +116,6 @@ stacks/monitoring/backup-*
 
 # Archives de stacks migrés : secrets runtime jamais versionnés
 stacks_archive/**/secrets/
+# 2026-12-03: code-server retired and archived in stacks_archive/ - same rule applies
+# there, the archive path must not leak the runtime config either.
+stacks_archive/**/code-server/config/

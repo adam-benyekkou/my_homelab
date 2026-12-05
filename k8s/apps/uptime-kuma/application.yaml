@@ -2,11 +2,12 @@
 #
 # Mono-source : ce dépôt, branche k3s-migration, chemin `k8s/apps/uptime-kuma`.
 #
-# SYNCHRONISATION MANUELLE ASSUMÉE : aucun `automated`, aucun `retry`.
-# Un git push ne déploie rien ; la sync est un geste explicite
-# (`kubectl patch ... operation.sync`), exactement comme system-freshrss et
-# system-homarr. Indispensable ici : une sync surprise remplacerait le pod
-# Kuma (SQLite mono-écrivain) sans prévenir.
+# AUTO-SYNC (décision du 05/12/2026) : `automated` avec selfHeal, sans prune.
+# La dérive live est réconciliée automatiquement et un git push se déploie
+# seul. `prune: false` : les objets retirés du git (et les PVC) ne sont
+# jamais supprimés par ArgoCD.
+# Attention : si le spec dérive, le self-heal peut recréer le pod Kuma
+# (SQLite mono-écrivain) — surveiller un éventuel restart non désiré.
 #
 # `CreateNamespace=true` : le namespace `uptime-kuma` est aussi déclaré dans
 # namespace.yaml, l'option garantit la création même si l'ordre change.
@@ -29,5 +30,8 @@ spec:
     server: https://kubernetes.default.svc
     namespace: uptime-kuma
   syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
     syncOptions:
       - CreateNamespace=true

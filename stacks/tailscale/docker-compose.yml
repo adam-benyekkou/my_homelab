@@ -1,0 +1,26 @@
+services:
+  tailscale:
+    image: tailscale/tailscale:latest
+    container_name: tailscale
+    hostname: hermes-vps
+    restart: unless-stopped
+    environment:
+      # Etat persistant (identite du noeud) hors du conteneur
+      - TS_STATE_DIR=/var/lib/tailscale
+      # Ne se reconnecte que si pas deja authentifie
+      - TS_AUTH_ONCE=true
+      - TS_HOSTNAME=hermes-vps
+      # containerboot exige que le login interactif aboutisse dans le delai
+      # de boot, sinon il sort (restart loop + URL qui change). Sans authkey
+      # on laisse donc une large fenetre pour qu'Adam valide le login.
+      - TS_BOOT_TIMEOUT=24h
+      # Roule en mode noyau (on fournit /dev/net/tun + NET_ADMIN),
+      # l'image active le userspace networking par defaut.
+      - TS_USERSPACE=false
+    volumes:
+      - ./state:/var/lib/tailscale
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW

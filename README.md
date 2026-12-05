@@ -1,6 +1,7 @@
 # Homelab — Infrastructure as Code
 
-A single-node, self-hosted platform running ~30 containers on one Hetzner Cloud VPS.
+A single-node, self-hosted platform running ~30 containers on one OVH VPS (VPS-3,
+159.173.149.163), migrated from Hetzner Cloud on 2026-12-03.
 Everything here is reproducible from Git: declarative stacks, Ansible roles, Terraform for the
 host, CI linting. The one exception is the live backup job described in §7 — it runs from
 `~/.hermes/backup/` on the host and is not versioned here.
@@ -11,10 +12,11 @@ and restorable backups. It is also my lab for practising DevOps/SRE work — eve
 through the same pipeline a team would use.
 
 > **Note on data in this repository**
-> This repo is public and contains **no** real hostnames, IP addresses, e-mail addresses,
-> credentials, bucket names or account IDs. Anything environment-specific is a placeholder:
-> `<your-domain>`, `<server-ip>`, `<acme-email>`, `<telegram-chat-id>`. Real values live only in
-> untracked `.env` files on the host, in Ansible Vault, or in HashiCorp Vault.
+> This repo is public and contains **no** real hostnames, e-mail addresses, credentials, bucket
+> names or account IDs. Anything environment-specific is a placeholder: `<your-domain>`,
+> `<server-ip>`, `<acme-email>`, `<telegram-chat-id>`. Real values live only in untracked `.env`
+> files on the host and in Ansible Vault. Documented exception since 2026-12-03: the server IP of
+> the OVH migration appears in §1 (explicit decision, see the migration note there).
 
 ---
 
@@ -22,19 +24,20 @@ through the same pipeline a team would use.
 
 | Item | Value |
 | :--- | :--- |
-| Provider / location | Hetzner Cloud, `nbg1` (Nuremberg) |
-| Compute | 8 vCPU, 16 GB RAM, 75 GB SSD |
-| OS | Debian 13 (trixie), kernel 6.12 |
+| Provider / location | OVH, VPS-3 — migrated from Hetzner Cloud `nbg1` on 2026-12-03 |
+| Compute | 6 vCPU, 12 GB RAM, 100 GB NVMe |
+| OS | Debian 13.6 (trixie) |
 | Container runtime | Docker Engine 29.x + Compose v5.0.2 (`docker compose version`) |
 | Orchestration | Docker Compose (system and edge stacks) + K3s (app workloads) |
 | GitOps | ArgoCD on a single-node K3s cluster, manifests in k8s/ |
 | Ingress | Traefik v2.11 (HTTP→HTTPS redirect, ACME TLS-ALPN) |
 | Identity | Authentik 2024.12 (forward-auth on Traefik) |
-| Secrets | HashiCorp Vault (app secrets) + Ansible Vault (deploy secrets) |
+| Secrets | Ansible Vault (deploy secrets); HashiCorp Vault retired 2026-12-03 (see §9) |
 | Observability | Prometheus, Grafana, Loki, Promtail, cAdvisor, node-exporter, Alertmanager, Uptime Kuma (K3s) |
 | Backups | restic → Backblaze B2, daily 03:30, `--keep-last 7` |
 | Host firewall | UFW + Fail2ban, unattended security upgrades |
 | Last audit | 2026-12-02 (K3s migration inventory) |
+| Migration | Hetzner → OVH VPS-3 (159.173.149.163) completed 2026-12-03; every service migrated except code-server and HashiCorp Vault — both abandoned on 03/12/2026, décision Adam, DNS records deleted |
 
 ---
 
@@ -60,7 +63,7 @@ flowchart TD
 
     subgraph DATA["Persistent data"]
         MDB["MariaDB 11 - WordPress"]
-        VOLS["Named Docker volumes - grafana, loki, prometheus, alertmanager, uptime-kuma, vault"]
+        VOLS["Named Docker volumes - grafana, loki, prometheus, alertmanager, uptime-kuma"]
     end
 
     APPS --> MDB
@@ -101,7 +104,6 @@ outside the host except SSH (22), 80 and 443.
 | Authentik worker | Background tasks, outposts | same image | — | internal |
 | Authentik DB | PostgreSQL for Authentik | `postgres:16-alpine` | 5432 | internal |
 | Authentik Redis | Cache / session store | `redis:alpine` | 6379 | internal |
-| Vault | Application secrets store | `hashicorp/vault` | 8210 | loopback only |
 | Whisp | Secret-sharing app | `ghcr.io/<your-gh-org>/whisp-secret` | 8000 | public |
 | Sible | Ansible orchestration UI | `ghcr.io/<your-gh-org>/sible` | 8000 | public |
 | Dockge | Compose stack manager | `louislam/dockge:1` | 5001 | SSO |
@@ -117,6 +119,11 @@ outside the host except SSH (22), 80 and 443.
 | Portfolio | Angular site behind nginx | `ghcr.io/<your-gh-org>/my-portfolio` | 80 | public |
 | Mobility demo | Flask app | `ghcr.io/<your-gh-org>/mobility-arep-internship` | 8050 | public |
 | Dredge demo | FastAPI demo | `ghcr.io/<your-gh-org>/dredge-demo` | 8000 | public (see §10) |
+
+Retired on 2026-12-03, décision Adam: **code-server** (remote IDE — was defined but never
+deployed) and **HashiCorp Vault** (app secrets store). No migration was performed; their stacks
+are archived in `stacks_archive/2026-12-03-retire-code-vault/`, their DNS records were deleted,
+and deploy-time secrets remain in Ansible Vault. Runtime secret storage is per-stack `.env` only.
 
 ### K3s workloads (ArgoCD)
 
@@ -155,7 +162,6 @@ so the monitoring plane cannot be used as a foothold.
 ├── stacks/                    # one directory per Compose stack
 │   ├── authentik/             # SSO
 │   ├── blog/                  # WordPress + MariaDB
-│   ├── code-server/           # remote IDE (defined, not deployed)
 │   ├── dockge/
 │   ├── freshrss/              # data only - compose archived (K3s)
 │   ├── greenroots/            # e-commerce project (defined, not deployed)
@@ -167,7 +173,6 @@ so the monitoring plane cannot be used as a foothold.
 │   ├── sible/
 │   ├── traefik/
 │   ├── uptime-kuma/           # data only - compose archived (K3s)
-│   ├── vault/
 │   └── whisp/
 ├── k8s/                       # K3s manifests (apps + system), synced by ArgoCD
 └── stacks_archive/            # archived Compose stacks (rollback reference)
@@ -242,8 +247,9 @@ ansible-playbook playbooks/site.yml --check --diff
   by Authentik. The Authentik outpost callback path (`/outpost.goauthentik.io/`) has a separate,
   unauthenticated router to avoid redirect loops.
 - The Docker socket is mounted **read-only** into Traefik, with `no-new-privileges`.
-- Host-published ports across the node: `22`, `80`, `443`, plus loopback
-  bindings for Vault (`127.0.0.1:8210`) and Alertmanager (`127.0.0.1:9093`).
+- Host-published ports across the node: `22`, `80`, `443`, plus the loopback
+  binding for Alertmanager (`127.0.0.1:9093`) — the Vault binding is gone with its
+  2026-12-03 retirement.
 
 ---
 
@@ -258,7 +264,8 @@ Layers, from the outside in — details in [`SECURITY.md`](SECURITY.md):
    project demos, Sible, Whisp) are explicit choices: each is a deliberate router without
    the `authentik-auth` middleware, not an oversight.
 3. **Secrets** — no credential is committed. Deploy-time secrets use Ansible Vault; runtime
-   secrets live in `.env` files (mode 600) or HashiCorp Vault. Alertmanager reads its bot token
+   secrets live in `.env` files (mode 600) — the HashiCorp Vault store was retired on
+   2026-12-03, décision Adam. Alertmanager reads its bot token
    from a `0600` file mounted read-only (`bot_token_file`), never from the YAML.
 4. **Supply chain** — GitHub Actions: Gitleaks on push, Checkov + Trivy + dependency review on
    pull requests, weekly full audit with a Syft SBOM. Dependabot keeps Actions and images
@@ -364,15 +371,18 @@ An audit that only lists successes is useless, so:
 - **n8n is decommissioned but its database still runs.** The `n8n` service is commented out in
   its compose file; an orphaned `postgres` container from that project is still up. Safe to stop
   once its data is confirmed unnecessary.
-- **code-server and Greenroots are defined but not deployed.** Their stacks are kept
-  for reference; no container is running.
+- **code-server and HashiCorp Vault were abandoned on 03/12/2026, décision Adam.** No migration:
+  both stacks are archived in `stacks_archive/2026-12-03-retire-code-vault/` and their DNS
+  records were deleted. Greenroots remains defined but not deployed; no container runs.
 - **The Watchtower Ansible role is legacy.** No Watchtower container runs; images are updated
   manually through Dockge. Leftover `com.centurylinklabs.watchtower.enable=true` labels are inert
   (removed from `uptime-kuma`, still present in `blog`).
 - **Terraform is import-first.** `terraform/` describes the existing server (`cavydevautomate`,
   `cpx42`, `debian-13`, `nbg1`) and attaches it through an `import` block; it must never
   recreate the host. Delete and rebuild protection default to on, and the Hetzner firewall is
-  optional (`enable_firewall = false`, ports set by `allowed_inbound_tcp`).
+  optional (`enable_firewall = false`, ports set by `allowed_inbound_tcp`). It still describes the
+  former Hetzner host (`cpx42`, `nbg1`) and does not yet model the OVH VPS migrated on
+  2026-12-03 — treat `terraform/` as legacy until reworked.
 - **FreshRSS, Homarr, SearXNG and Uptime Kuma moved to the K3s cluster (ArgoCD).** Their
   Compose files are archived in `stacks_archive/2026-12-02-k3s/` with data folders kept in place
   as rollback; the old "SearXNG is unmanaged" note is obsolete.
