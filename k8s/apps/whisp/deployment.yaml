@@ -1,0 +1,112 @@
+# Deployment Whisp — migration Docker Compose → k3s.
+#
+# Image : `whisp-secret:opti-20261127`, build local du Dockerfile de
+#  stacks/whisp (version optimisée du 2026-11-27). Elle n'existe dans AUCUN
+#  registry : elle a été importée dans containerd k3s depuis `docker save`
+#  (`k3s ctr images import`). `imagePullPolicy: IfNotPresent` fait résoudre
+#  l'image locale ; un ImagePullBackOff signalerait que l'import n'a pas eu
+#  lieu.
+#
+# Utilisateur : l'image tourne en `whisp` (uid 1000, gid 1000) — vérifié
+#  `docker exec whisp id`. Les données d'origine appartiennent à 1000:1000.
+#  On force donc runAsUser/runAsGroup 1000, sans `fsGroup` : fsGroup
+#  déclencherait un chown récursif au montage, inutile ici puisque le pod de
+#  copie a déjà restauré les fichiers en 1000:1000 (`tar -p --numeric-owner`).
+#
+# Volumes :
+#   - `data` : PVC local-path (whisp.db, SQLite). RWO + strategy Recreate :
+#     un seul écrivain à la fois.
+#   - `storage` : emptyDir en RAM (sizeLimit 100Mi) monté sur
+#     /app/data/storage, équivalent du `tmpfs: /app/data/storage:size=100M`
+#     du compose : les fichiers partagés sont volontairement éphémères.
+#
+# Secret : `whisp-secrets` (namespace whisp) contient WHISP_SECRET_KEY.
+#  Créé hors dépôt (`kubectl create secret generic`) : aucune valeur dans git.
+#  Remarque : le code applicatif (app/) ne lit que DATABASE_URL, DEBUG,
+#  STORAGE_DIR et MAX_FILE_SIZE ; WHISP_SECRET_KEY est injectée par parité
+#  avec le .env d'origine, sans effet fonctionnel mesuré.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: whisp
+  namespace: whisp
+  labels:
+    app.kubernetes.io/name: whisp
+    app.kubernetes.io/part-of: whisp
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: whisp
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: whisp
+        app.kubernetes.io/part-of: whisp
+    spec:
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+        runAsNonRoot: true
+      containers:
+        - name: whisp
+          image: whisp-secret:opti-20261127
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+          env:
+            - name: TZ
+              value: Europe/Paris
+            - name: DATABASE_URL
+              value: sqlite+aiosqlite:////app/data/whisp.db
+            - name: STORAGE_DIR
+              value: /app/data/storage
+            - name: DEBUG
+              value: "false"
+            - name: WHISP_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: whisp-secrets
+                  key: WHISP_SECRET_KEY
+          ports:
+            - name: http
+              containerPort: 8000
+              protocol: TCP
+          volumeMounts:
+            - name: data
+              mountPath: /app/data
+            - name: storage
+              mountPath: /app/data/storage
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 30
+            periodSeconds: 20
+            timeoutSeconds: 3
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: whisp-data
+        - name: storage
+          emptyDir:
+            medium: Memory
+            sizeLimit: 100Mi
