@@ -47,6 +47,11 @@ data:
         scrape_interval: 30s
         static_configs:
           - targets: ['cadvisor-service:8080']
+
+      # Metriques internes de Loki (ingester, distributor, querier).
+      - job_name: 'loki'
+        static_configs:
+          - targets: ['loki-service:3100']
   node_alerts.yml: |
     groups:
       - name: node_alerts

@@ -44,6 +44,14 @@ datasources sont repointées via l'API Grafana vers
 `http://prometheus-service:9090` et `http://loki-service:3100`, puis
 testées (`/api/datasources/:id/health`).
 
+Réhydratation du 2026-12-05 : la datasource `prometheus-victoriametrics`
+(`http://172.17.0.1:8428`) est morte (aucun serveur VictoriaMetrics dans
+le cluster). Elle n'est référencée par aucun des 5 dashboards, mais reste
+en base, non supprimée. Le dashboard `loki_stack_monitoring_quortex`
+référençait ses datasources par nom (`Prometheus`, `Loki`) au lieu de l'uid :
+les 22 panneaux ont été repointés vers les uid `cf9jgcodx260wd`
+(prometheus) et `ef9jjdlg15p8gd` (loki) via `/api/dashboards/db`.
+
 ## Exposition publique
 
 `stacks/traefik/monitoring-router.yml` : carrier `monk-carrier` (port hôte
@@ -51,6 +59,21 @@ testées (`/api/datasources/:id/health`).
 IngressRoute `grafana` → `grafana-service:3000`.
 Le router porte `authentik-auth@docker` : SSO identique à l'exposition
 Docker d'origine (`grafana.cavydev.com`).
+
+Seul Grafana est exposé. Alertmanager, Prometheus et Loki restent en
+ClusterIP, sans IngressRoute : aucun port nu sur l'hôte.
+
+## Réhydratation du 2026-12-05
+
+Les Deployments `prometheus` et `grafana` existaient en `replicas: 0` :
+rien à recréer, un scale à 1 a suffi. Les PVC `prom-data` (6Gi) et
+`grafana-data` (1Gi) étaient déjà `Bound` sur le nœud courant
+(`vps-08e5631e`) : aucune affinité de PV périmée, recette de migration
+PVC non applicable.
+
+Ajout d'un job de scrape `loki` (`loki-service:3100`) : Loki exposait ses
+métriques mais Prometheus ne les collectait pas, ce qui laissait le
+dashboard `loki_stack_monitoring_quortex` vide côté Prometheus.
 
 ## Rollback
 

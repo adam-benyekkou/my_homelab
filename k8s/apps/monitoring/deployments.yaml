@@ -178,7 +178,7 @@ spec:
             items:
               - key: telegram_bot_token
                 path: telegram_bot_token
-            defaultMode: 0400
+            defaultMode: 0444
         - name: data
           persistentVolumeClaim:
             claimName: alert-data
