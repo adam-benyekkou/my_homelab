@@ -2,9 +2,10 @@
 #
 # Mono-source : ce dépôt, branche main, chemin `k8s/apps/searxng`.
 #
-# SYNCHRONISATION MANUELLE ASSUMÉE : aucun `automated`, aucun `retry`.
-# Un git push ne déploie rien ; la sync est un geste explicite
-# (`kubectl patch ... operation.sync`), comme pour system-argocd-route.
+# AUTO-SYNC (décision du 05/12/2026) : `automated` avec selfHeal, sans prune.
+# La dérive live est réconciliée automatiquement et un git push se déploie
+# seul. `prune: false` : les objets retirés du git (et les PVC) ne sont
+# jamais supprimés par ArgoCD.
 #
 # `CreateNamespace=true` : le namespace `searxng` est déclaré dans
 # namespace.yaml mais l'option garantit la création même si l'ordre des
@@ -28,5 +29,8 @@ spec:
     server: https://kubernetes.default.svc
     namespace: searxng
   syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
     syncOptions:
       - CreateNamespace=true
