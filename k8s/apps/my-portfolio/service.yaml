@@ -1,0 +1,21 @@
+# Service interne my-portfolio — cible de l'IngressRoute `web` (Traefik in-cluster).
+#
+# Port 80 exposé, targetPort `http` (80, port natif nginx) : ni l'IngressRoute
+# ni le carrier socat n'ont de traduction de port à faire.
+apiVersion: v1
+kind: Service
+metadata:
+  name: my-portfolio
+  namespace: my-portfolio
+  labels:
+    app.kubernetes.io/name: my-portfolio
+    app.kubernetes.io/part-of: my-portfolio
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: my-portfolio
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+      protocol: TCP
