@@ -1,0 +1,40 @@
+# Services internes WordPress.
+#
+# wordpress-db-service : 3306, cible du Deployment mariadb.
+# wordpress-service    : 80,   cible du Deployment wordpress et du carrier
+#                        socat Docker `wpk-carrier` (port hôte 8094).
+apiVersion: v1
+kind: Service
+metadata:
+  name: wordpress-db-service
+  namespace: wordpress
+  labels:
+    app.kubernetes.io/name: mariadb
+    app.kubernetes.io/part-of: wordpress
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: mariadb
+  ports:
+    - name: mysql
+      port: 3306
+      targetPort: mysql
+      protocol: TCP
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: wordpress-service
+  namespace: wordpress
+  labels:
+    app.kubernetes.io/name: wordpress
+    app.kubernetes.io/part-of: wordpress
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: wordpress
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+      protocol: TCP

@@ -1,0 +1,8 @@
+# Namespace WordPress — cible de la migration Docker Compose → k3s.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: wordpress
+  labels:
+    app.kubernetes.io/name: wordpress
+    app.kubernetes.io/part-of: wordpress

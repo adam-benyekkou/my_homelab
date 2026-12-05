@@ -1,0 +1,44 @@
+# PVC WordPress — deux volumes, comme le compose d'origine.
+#
+#   wp-files : ancien volume Docker `blog_wordpress_data` (/var/www/html).
+#              Contenu d'origine 33:33 (www-data de l'image apache).
+#   wp-db    : ancien volume Docker `blog_wordpress_db_data` (/var/lib/mysql).
+#              Contenu d'origine 999:999 (utilisateur `mysql` de mariadb:11).
+#
+# storageClass `local-path` (provisioner rancher.io/local-path de k3s).
+# WaitForFirstConsumer : le PV n'est créé qu'au premier pod qui monte le PVC,
+# d'où les pods utilitaires wpk-* de restauration avant le démarrage des
+# Deployments.
+#
+# Les volumes Docker d'origine ne sont PAS supprimés : filet de rollback.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: wp-files
+  namespace: wordpress
+  labels:
+    app.kubernetes.io/name: wordpress
+    app.kubernetes.io/part-of: wordpress
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 2Gi
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: wp-db
+  namespace: wordpress
+  labels:
+    app.kubernetes.io/name: wordpress
+    app.kubernetes.io/part-of: wordpress
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 2Gi

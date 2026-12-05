@@ -1,0 +1,55 @@
+# wordpress-router.yml — Traefik Docker → WordPress (k3s)
+#
+# La stack blog a été migrée de Docker Compose vers k3s : les conteneurs
+# `wordpress` et `wordpress_db` n'existent plus, donc les labels Traefik
+# qu'ils portaient sont repris ici par un conteneur `carrier` alpine/socat.
+#
+# Chaîne : Internet → Traefik Docker (80/443, TLS Let's Encrypt `myresolver`)
+#   → ce conteneur :8094 → socat → ClusterIP de `wordpress-service` (ns k3s
+#   `wordpress`) :80 → Apache + WordPress.
+#
+# Les labels ci-dessous recopient VERBATIM ceux du conteneur Docker
+# `wordpress` d'origine (relevés par `docker inspect` le 2026-12-03) :
+#   - router `wordpress`, entrypoint `websecure`, certresolver `myresolver`
+#   - rule Host(cavydev.com) || Host(www.cavydev.com)
+#   - middlewares `redirect-www,wp-secure-headers`
+#     · redirect-www : redirectregex permanent ^https?://www.cavydev.com/(.*)
+#       → https://cavydev.com/${1}
+#     · wp-secure-headers : customrequestheaders X-Forwarded-Proto=https
+#       (sans lui WordPress renvoie 301 en boucle sur l'apex en HTTP interne)
+#   - service `wordpress` port 8094 (au lieu de 80 : c'est le port du carrier)
+#
+# Pendant la bascule, l'ancien conteneur `wordpress` porte encore un router
+# du même nom : collision assumée, résolue au `docker stop wordpress`.
+#
+# ATTENTION : la cible est une ClusterIP. Si le Service wordpress-service est
+# supprimé/recréé, son IP change : mettre à jour ce fichier puis relancer le
+# carrier (projet compose `traefik-wordpress-router`).
+services:
+  wpk-carrier:
+    image: alpine/socat:1.8.1.3
+    container_name: wpk-carrier
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - proxy-network
+    command:
+      - TCP-LISTEN:8094,fork,reuseaddr
+      - TCP:10.43.166.58:80
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=proxy-network"
+      - "traefik.http.routers.wordpress.rule=Host(`cavydev.com`) || Host(`www.cavydev.com`)"
+      - "traefik.http.routers.wordpress.entrypoints=websecure"
+      - "traefik.http.routers.wordpress.tls.certresolver=myresolver"
+      - "traefik.http.routers.wordpress.middlewares=redirect-www,wp-secure-headers"
+      - "traefik.http.middlewares.redirect-www.redirectregex.regex=^https?://www.cavydev.com/(.*)"
+      - "traefik.http.middlewares.redirect-www.redirectregex.replacement=https://cavydev.com/$${1}"
+      - "traefik.http.middlewares.redirect-www.redirectregex.permanent=true"
+      - "traefik.http.middlewares.wp-secure-headers.headers.customrequestheaders.X-Forwarded-Proto=https"
+      - "traefik.http.services.wordpress.loadbalancer.server.port=8094"
+
+networks:
+  proxy-network:
+    external: true
