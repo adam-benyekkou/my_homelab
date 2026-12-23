@@ -1,5 +1,7 @@
 # Homelab — Infrastructure as Code
 
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](https://github.com/the-shop/mitnc/blob/main/LICENSE)
+
 A single-node, self-hosted platform running ~30 containers on one OVH VPS (VPS-3,
 159.173.149.163), migrated from Hetzner Cloud on 2026-12-03.
 Everything here is reproducible from Git: declarative stacks, Ansible roles, Terraform for the
